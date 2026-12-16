@@ -4,7 +4,7 @@ import {
     ArrowRight, ChevronRight, ChevronLeft, ChevronDown, Search, Sparkles, Timer, Flag, X, 
     CheckCircle2, XCircle, AlertTriangle, Shield, ShieldAlert, ShieldCheck, 
     Target, HelpCircle, Maximize2, Minimize2, Image as ImageIcon, ZoomIn,
-    RotateCcw, Book, Library, Hash, Globe, ExternalLink, Loader2, Copy, Check
+    RotateCcw, Book, Library, Hash, Globe, ExternalLink, Loader2, Copy, Check, Info
 } from 'lucide-react';
 import { Question, UserAnswer, QuizMode, ConfidenceLevel } from '../types';
 import { isMatch, isMultiSelect, checkAnswerCorrectness, parseMatchConfiguration, cleanMatchText } from '../utils/questionParser';
@@ -745,15 +745,26 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
                                             <Sparkles size={12} /> AI Tutor Deep Analysis
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <label className="flex items-center gap-1.5 cursor-pointer text-[9px] font-black uppercase text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 select-none">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={useWebSearch}
-                                                    onChange={(e) => setUseWebSearch(e.target.checked)}
-                                                    className="w-3.5 h-3.5 rounded text-brand-600 focus:ring-0 cursor-pointer"
-                                                />
-                                                <Globe size={11} /> Web Grounding
-                                            </label>
+                                            <div className="relative group flex items-center">
+                                                <label className="flex items-center gap-1.5 cursor-pointer text-[9px] font-black uppercase text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 select-none">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={useWebSearch}
+                                                        onChange={(e) => setUseWebSearch(e.target.checked)}
+                                                        className="w-3.5 h-3.5 rounded text-brand-600 focus:ring-0 cursor-pointer"
+                                                    />
+                                                    <Globe size={11} /> Web Grounding <Info size={10} className="opacity-60" />
+                                                </label>
+                                                <div className="hidden group-hover:block absolute bottom-full right-0 mb-2 w-64 p-3 rounded-xl bg-slate-900 dark:bg-slate-800 text-white border border-slate-700 shadow-2xl z-50 pointer-events-none animate-in fade-in duration-150">
+                                                    <div className="text-[10px] font-black uppercase tracking-wider text-cyan-400 mb-1 flex items-center gap-1">
+                                                        <Globe size={10} /> Live Web Grounding (Gemini)
+                                                    </div>
+                                                    <p className="text-[10px] font-medium leading-relaxed text-slate-200">
+                                                        Check this before clicking &ldquo;Ask AI Tutor&rdquo; (or &ldquo;Retry&rdquo;) to have Gemini search the live web, verify details against current standards, and attach source links. May take a few extra seconds.
+                                                    </p>
+                                                    <div className="w-2 h-2 bg-slate-900 dark:bg-slate-800 border-r border-b border-slate-700 rotate-45 absolute -bottom-1 right-6" />
+                                                </div>
+                                            </div>
                                             {currentAnswer?.aiExplanation && (
                                                 <>
                                                     <button
@@ -835,8 +846,8 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
                 </div>
 
                 {/* Right Column: Sidebar */}
-                <div className="lg:col-span-4 flex flex-col gap-4">
-                    <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] p-4 shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col gap-4 sticky top-4">
+                <div className="lg:col-span-4 flex flex-col gap-4 lg:sticky lg:top-20 self-start">
+                    <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] p-4 shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col gap-4">
                         <div className="space-y-3">
                             {enableConfidence && (
                                 <div className="grid grid-cols-3 gap-2">

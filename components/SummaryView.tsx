@@ -633,15 +633,26 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
                                                             <div className="flex items-center justify-between mb-1">
                                                                 <div className="flex items-center gap-1.5 font-black uppercase tracking-widest text-[9px] text-brand-700 dark:text-brand-300"><Sparkles size={10} /> AI Deep Analysis</div>
                                                                 <div className="flex items-center gap-2">
-                                                                    <label className="flex items-center gap-1 cursor-pointer text-[8px] font-black uppercase text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 select-none">
-                                                                        <input 
-                                                                            type="checkbox" 
-                                                                            checked={useWebSearch} 
-                                                                            onChange={(e) => setUseWebSearch(e.target.checked)} 
-                                                                            className="w-3 h-3 rounded text-brand-600 focus:ring-0 cursor-pointer"
-                                                                        />
-                                                                        <Globe size={9} /> Web Grounding
-                                                                    </label>
+                                                                    <div className="relative group flex items-center">
+                                                                        <label className="flex items-center gap-1 cursor-pointer text-[8px] font-black uppercase text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 select-none">
+                                                                            <input 
+                                                                                type="checkbox" 
+                                                                                checked={useWebSearch} 
+                                                                                onChange={(e) => setUseWebSearch(e.target.checked)} 
+                                                                                className="w-3 h-3 rounded text-brand-600 focus:ring-0 cursor-pointer"
+                                                                            />
+                                                                            <Globe size={9} /> Web Grounding <Info size={9} className="opacity-60" />
+                                                                        </label>
+                                                                        <div className="hidden group-hover:block absolute bottom-full right-0 mb-2 w-60 p-3 rounded-xl bg-slate-900 dark:bg-slate-800 text-white border border-slate-700 shadow-2xl z-50 pointer-events-none animate-in fade-in duration-150">
+                                                                            <div className="text-[10px] font-black uppercase tracking-wider text-cyan-400 mb-1 flex items-center gap-1">
+                                                                                <Globe size={10} /> Live Web Grounding (Gemini)
+                                                                            </div>
+                                                                            <p className="text-[10px] font-medium leading-relaxed text-slate-200">
+                                                                                Check this before clicking &ldquo;Ask AI Tutor&rdquo; (or &ldquo;Retry&rdquo;) to search the live web, verify details against current standards, and attach source links.
+                                                                            </p>
+                                                                            <div className="w-2 h-2 bg-slate-900 dark:bg-slate-800 border-r border-b border-slate-700 rotate-45 absolute -bottom-1 right-6" />
+                                                                        </div>
+                                                                    </div>
                                                                     {ans.aiExplanation && (
                                                                         <>
                                                                             <button
