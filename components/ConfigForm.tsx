@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Settings, BookOpen, GraduationCap, Timer, Play, ListFilter, SlidersHorizontal, Navigation, Dice5, Target, AlertTriangle, Brain, UserCheck, Beaker, Info, CheckSquare, ShieldAlert, PieChart, Puzzle, ListChecks, Image, Trophy, Medal, RotateCcw, Save, ImageOff, Library, FileText, Trash2, Clock, Eye, EyeOff, Upload, Database, Loader2, AlertCircle, RefreshCcw, Check, Plus, CheckCircle, CloudDownload, Server, X, ArrowRight, ShieldCheck, Shield, Lock, Unlock } from 'lucide-react';
 import { QuizConfig, DomainStat, ReviewFilter, SimMode, QuestionTypeFilter, SaveSlot, IntegrityReport, LibraryItem } from '../types';
 import { getAvailableQuestionCount, getDomainStats, getBooksAndChapters, BookStructure, getQuestions, initDatabase, processAndMergeDatabases } from '../services/sqliteService';
@@ -90,6 +90,8 @@ export const ConfigForm: React.FC<ConfigFormProps> = ({
   
   // Book Companion Mode State (New Library Architecture)
   const [library, setLibrary] = useState<LibraryItem[]>([]);
+  const [isLibraryLoaded, setIsLibraryLoaded] = useState(false);
+  const hasAutoLoadedRef = useRef(false);
   const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
   const [availableBooks, setAvailableBooks] = useState<BookStructure[]>([]);
   const [selectedBooks, setSelectedBooks] = useState<string[]>([]);
@@ -129,8 +131,12 @@ export const ConfigForm: React.FC<ConfigFormProps> = ({
   // Initial Library Load
   useEffect(() => {
       const loadLibrary = async () => {
-          const items = await persistenceService.getLibrary();
-          setLibrary(items);
+          try {
+              const items = await persistenceService.getLibrary();
+              setLibrary(items);
+          } finally {
+              setIsLibraryLoaded(true);
+          }
       };
       loadLibrary();
   }, []);
@@ -167,6 +173,21 @@ export const ConfigForm: React.FC<ConfigFormProps> = ({
           fetchManifest();
       }
   }, [activeTab]);
+
+  // Auto-load single catalog repository on first load
+  useEffect(() => {
+      if (
+          activeTab === 'book' &&
+          isLibraryLoaded &&
+          remoteSources.length === 1 &&
+          selectedSourceIds.length === 0 &&
+          !loadingSourceId &&
+          !hasAutoLoadedRef.current
+      ) {
+          hasAutoLoadedRef.current = true;
+          handleToggleRemoteSource(remoteSources[0]);
+      }
+  }, [activeTab, isLibraryLoaded, remoteSources, selectedSourceIds.length, loadingSourceId]);
 
   useEffect(() => {
       const syncDatabase = async () => {
