@@ -11,6 +11,7 @@ import { isMatch, isMultiSelect, checkAnswerCorrectness, parseMatchConfiguration
 import { persistenceService } from '../services/persistenceService';
 import { getAIExplanation } from '../services/aiService';
 import { JourneyMetrics } from './JourneyMetrics';
+import { StudyContextCard } from './StudyContextCard';
 
 interface QuizInterfaceProps {
     questions: Question[];
@@ -729,6 +730,8 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
                         {/* Explanation Area */}
                         {isSubmitted && mode === 'FULL_VIEW' && (
                             <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 space-y-5 animate-in fade-in slide-in-from-bottom-2">
+                                <StudyContextCard question={currentQuestion} />
+
                                 <div>
                                     <h4 className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-400 mb-3">
                                         <Sparkles size={14} className="text-brand-500" /> Explanation

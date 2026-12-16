@@ -4,8 +4,10 @@ import { UserAnswer, GroundingLink } from '../types';
 import { CheckCircle2, XCircle, RotateCcw, AlertCircle, ChevronDown, ChevronUp, ArrowRight, SkipForward, Folder, FolderOpen, BrainCircuit, Sparkles, Loader2, Target, ShieldAlert, ShieldCheck, Microscope, Info, Filter, Bookmark, Hash, ListChecks, BookOpen, GraduationCap, TrendingUp, Lightbulb, Download, FileText, Check, Copy, Activity, Flag, Globe, ExternalLink, Key } from 'lucide-react';
 import { PerformanceAnalysis } from './PerformanceAnalysis';
 import { ChapterAnalysis } from './ChapterAnalysis';
+import { StudyContextCard } from './StudyContextCard';
 import { getAIStudyPlan, getAIContextualAnalysis, getAIExplanation, saveApiKey } from '../services/aiService';
 import { isMatch, parseMatchConfiguration, cleanMatchText } from '../utils/questionParser';
+import { generateStudyChecklistMarkdown, generateStudyChecklistCsv, isReviewWorthyAnswer } from '../utils/studyLocator';
 
 interface SummaryViewProps {
   answers: UserAnswer[];
@@ -78,6 +80,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
   const [copiedMap, setCopiedMap] = useState<Record<string | number, boolean>>({});
   const [copiedIdMap, setCopiedIdMap] = useState<Record<string | number, boolean>>({});
   const [useWebSearch, setUseWebSearch] = useState<boolean>(false);
+  const [showExportMenu, setShowExportMenu] = useState<boolean>(false);
 
   // Key Entry State
   const [showKeyInput, setShowKeyInput] = useState(false);
@@ -183,9 +186,26 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
       setTimeout(() => setCopiedIdMap(prev => ({...prev, [ans.question.id]: false})), 2000);
   }
 
+  const triggerDownload = (content: string, filename: string, mimeType: string) => {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      setShowExportMenu(false);
+  };
+
   const handleExport = () => {
       const data = answers.map(a => ({
           id: a.question.id,
+          refId: a.question.refId,
+          domain: a.question.domain,
+          subDomain: a.question.subDomain,
+          topic: a.question.topic,
+          chapter: a.question.chapter,
+          heading: a.question.heading,
           question: a.question.question_text,
           correct: a.isCorrect,
           confidence: a.confidence,
@@ -195,13 +215,37 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
           flagged: a.isErrorFlagged,
           flagReason: a.flagReason
       }));
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `quiz-results-${new Date().toISOString().split('T')[0]}.json`;
-      a.click();
-  }
+      triggerDownload(
+          JSON.stringify(data, null, 2),
+          `quiz-results-${new Date().toISOString().split('T')[0]}.json`,
+          'application/json'
+      );
+  };
+
+  const handleExportChecklistMd = () => {
+      const target = activeFilter === 'all' ? answers : filteredAnswersList;
+      const md = generateStudyChecklistMarkdown(target, FILTER_LABELS[activeFilter] || 'All Items');
+      triggerDownload(
+          md,
+          `study-checklist-${new Date().toISOString().split('T')[0]}.md`,
+          'text/markdown;charset=utf-8'
+      );
+  };
+
+  const handleExportChecklistCsv = () => {
+      const target = activeFilter === 'all' ? answers : filteredAnswersList;
+      const csv = generateStudyChecklistCsv(target);
+      triggerDownload(
+          csv,
+          `study-checklist-${new Date().toISOString().split('T')[0]}.csv`,
+          'text/csv;charset=utf-8'
+      );
+  };
+
+  const reviewWorthyCount = useMemo(
+      () => (activeFilter === 'all' ? answers : filteredAnswersList).filter(isReviewWorthyAnswer).length,
+      [answers, filteredAnswersList, activeFilter]
+  );
 
   const renderReviewAnswer = (ans: UserAnswer) => {
     if (ans.isSkipped) return <div className="p-1.5 rounded-lg border bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 text-yellow-800 dark:text-yellow-400 flex items-center gap-2 mb-1.5"><SkipForward size={14} /><span className="font-black text-[10px] uppercase">Skipped</span></div>;
@@ -319,14 +363,64 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
       </div>
 
       <div className="px-4 sm:px-0">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 mb-6 overflow-hidden">
-            <div className="bg-brand-600 p-8 text-white text-center relative">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 mb-6">
+            <div className="bg-brand-600 p-8 text-white text-center relative rounded-t-2xl">
             <button onClick={onRestart} aria-label="Start New Session" className="absolute top-4 left-4 p-2 bg-white/10 hover:bg-white/20 rounded-xl transition-colors group" title="New Session">
                 <RotateCcw size={20} className="group-hover:-rotate-180 transition-transform duration-500" />
             </button>
-            <button onClick={handleExport} aria-label="Export Results to JSON" className="absolute top-4 right-4 p-2 bg-white/10 hover:bg-white/20 rounded-xl transition-colors group">
-                <Download size={20} className="group-hover:scale-110 transition-transform" />
-            </button>
+            <div className="absolute top-4 right-4">
+                <button
+                    onClick={() => setShowExportMenu(prev => !prev)}
+                    aria-label="Export Study Checklist or Results"
+                    className="flex items-center gap-2 px-3 py-2 bg-white/15 hover:bg-white/25 rounded-xl transition-colors text-[10px] font-black uppercase tracking-wider"
+                    title="Export Study Checklist or Raw Report"
+                >
+                    <Download size={16} />
+                    <span className="hidden sm:inline">Export</span>
+                    <ChevronDown size={12} className={`transition-transform ${showExportMenu ? 'rotate-180' : ''}`} />
+                </button>
+                {showExportMenu && (
+                    <>
+                        <div className="fixed inset-0 z-30" onClick={() => setShowExportMenu(false)} />
+                        <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 shadow-2xl border border-slate-200 dark:border-slate-700 p-1.5 z-40 text-left animate-in fade-in zoom-in-95 duration-150">
+                            <div className="px-3 py-1.5 text-[9px] font-black uppercase tracking-widest text-slate-400 border-b border-slate-100 dark:border-slate-800 mb-1">
+                                Study Reading List ({reviewWorthyCount} items)
+                            </div>
+                            <button
+                                onClick={handleExportChecklistMd}
+                                className="w-full flex items-start gap-2.5 px-3 py-2 rounded-xl hover:bg-brand-50 dark:hover:bg-brand-900/20 transition-colors"
+                            >
+                                <BookOpen size={14} className="text-brand-600 dark:text-brand-400 shrink-0 mt-0.5" />
+                                <div>
+                                    <div className="text-[11px] font-black uppercase tracking-tight">Study Checklist (.md)</div>
+                                    <div className="text-[9px] text-slate-400 font-medium">Grouped by Chapter &rarr; Heading</div>
+                                </div>
+                            </button>
+                            <button
+                                onClick={handleExportChecklistCsv}
+                                className="w-full flex items-start gap-2.5 px-3 py-2 rounded-xl hover:bg-cyan-50 dark:hover:bg-cyan-900/20 transition-colors"
+                            >
+                                <FileText size={14} className="text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" />
+                                <div>
+                                    <div className="text-[11px] font-black uppercase tracking-tight">Study Checklist (.csv)</div>
+                                    <div className="text-[9px] text-slate-400 font-medium">Excel / Google Sheets ready</div>
+                                </div>
+                            </button>
+                            <div className="border-t border-slate-100 dark:border-slate-800 my-1" />
+                            <button
+                                onClick={handleExport}
+                                className="w-full flex items-start gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            >
+                                <Download size={14} className="text-slate-500 shrink-0 mt-0.5" />
+                                <div>
+                                    <div className="text-[11px] font-black uppercase tracking-tight">Full Report (.json)</div>
+                                    <div className="text-[9px] text-slate-400 font-medium">All {answers.length} answers + metadata</div>
+                                </div>
+                            </button>
+                        </div>
+                    </>
+                )}
+            </div>
             <h2 className="text-3xl font-black tracking-tight mb-1 uppercase">Session Report</h2>
             <div className="flex justify-center gap-8 mt-4">
                 <Tooltip title="Accuracy" text="The total percentage of questions you answered correctly." position="left">
@@ -624,6 +718,8 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
                                                                 <p className="text-[11px] leading-relaxed text-red-700 dark:text-red-300 italic">" {ans.flagReason} "</p>
                                                             </div>
                                                         )}
+
+                                                        <StudyContextCard question={ans.question} compact />
 
                                                         <div className="bg-blue-50 dark:bg-blue-900/20 p-2 rounded-xl border border-blue-100 dark:border-blue-900/30 text-[11px] mb-2">
                                                             <div className="flex items-center gap-1.5 font-black uppercase tracking-widest text-[9px] mb-0.5 text-blue-800 dark:text-blue-400"><AlertCircle size={10} /> Database Explanation Analysis</div>
