@@ -60,10 +60,10 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({ onClose }) => {
                 <div className="space-y-2">
                     <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2"><Server size={14} /> Performance & Architecture</h3>
                     <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-400 marker:text-brand-500">
-                        <li><strong>Instant Local Processing:</strong> Uploads SQLite (.db) files directly to browser memory. Interactions are instantaneous.</li>
+                        <li><strong>Instant Local Processing:</strong> Loads SQLite (.db) files directly into browser memory via a bundled WebAssembly worker.</li>
                         <li><strong>Zero Data Egress:</strong> All database queries occur locally. Your data never leaves this device.</li>
-                        <li><strong>Note:</strong> Internet connection required for initial application load (CDN assets).</li>
-                        <li><strong>State Persistence:</strong> Uses IndexedDB to auto-save sessions, allowing you to close the tab and resume exactly where you left off.</li>
+                        <li><strong>Book Companion Mode:</strong> Study chapter-by-chapter alongside built-in repositories cached in IndexedDB for offline reuse.</li>
+                        <li><strong>State Persistence:</strong> Auto-saves sessions and supports multi-slot Save &amp; Resume so you can pick up where you left off.</li>
                     </ul>
                 </div>
                 <div className="space-y-2">
@@ -76,10 +76,10 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({ onClose }) => {
                 </div>
             </div>
             <div className="mt-6">
-                 <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2"><Cpu size={14} /> AI-Powered (Google Gemini)</h3>
+                 <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2"><Cpu size={14} /> AI-Powered (Google Gemini or OpenAI)</h3>
                  <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-400 marker:text-brand-500 mt-2">
-                    <li><strong>Deep Explanations:</strong> Generates "Plain English" simplifications and mnemonic hooks.</li>
-                    <li><strong>Strategic Roadmaps:</strong> Analyzes session performance to build a JSON-structured study plan.</li>
+                    <li><strong>Deep Explanations:</strong> Generates "Plain English" simplifications, real-world scenarios, and mnemonic hooks with optional live Web Grounding (Gemini).</li>
+                    <li><strong>Strategic Roadmaps:</strong> Analyzes session performance to build a structured study plan.</li>
                     <li><strong>Semantic Friction Analysis:</strong> Identifies conceptual "connective tissue" causing errors across different domains.</li>
                  </ul>
             </div>
@@ -94,18 +94,21 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({ onClose }) => {
             </h2>
             <div className="space-y-4">
                 <div>
-                    <h4 className="font-bold text-sm text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-2">1. Installation</h4>
+                    <h4 className="font-bold text-sm text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-2">1. Local Development</h4>
                     <div className="bg-slate-900 rounded-xl p-4 font-mono text-xs text-slate-300 border border-slate-700">
-                  <p>git clone https://github.com/NM-Security-Projects/Quiz-Master-Application</p>
-                        <p>cd quiz-master</p>
-                        <p>npm install</p>
+                        <p>git clone https://github.com/NM-Security-Projects/Quiz-Master-Public.git</p>
+                        <p>cd Quiz-Master-Public</p>
+                        <p>npm install &amp;&amp; npm run dev</p>
                     </div>
                 </div>
                 <div>
-                    <h4 className="font-bold text-sm text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-2">2. Configuration</h4>
+                    <h4 className="font-bold text-sm text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-2">2. AI Configuration (Optional)</h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
+                        Open <strong>AI Settings</strong> from the top-right menu to save a Gemini or OpenAI key in your browser, or configure a local <code>.env</code> file:
+                    </p>
                     <div className="bg-slate-900 rounded-xl p-4 font-mono text-xs text-slate-300 border border-slate-700">
-                        <span className="text-slate-500"># Create a .env file in root</span><br/>
-                        <span className="text-green-400">API_KEY</span>=your_google_gemini_api_key_here
+                        <span className="text-slate-500"># Copy .env.example to .env</span><br/>
+                        <span className="text-green-400">VITE_GOOGLE_API_KEY</span>=your_google_gemini_api_key_here
                     </div>
                 </div>
             </div>
@@ -136,6 +139,8 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({ onClose }) => {
                         <tr><td className="p-3 font-mono text-xs">Domain</td><td className="p-3">High-level domain</td><td className="p-3"><code>Domain 7</code></td></tr>
                         <tr><td className="p-3 font-mono text-xs">Sub-Domain</td><td className="p-3">Specific sub-category</td><td className="p-3"><code>7.1 Investigations</code></td></tr>
                         <tr><td className="p-3 font-mono text-xs">Topic Area</td><td className="p-3">Granular topic</td><td className="p-3"><code>7.1.4 Forensics</code></td></tr>
+                        <tr><td className="p-3 font-mono text-xs">Chapter</td><td className="p-3">Book chapter (optional)</td><td className="p-3"><code>Chapter 19</code></td></tr>
+                        <tr><td className="p-3 font-mono text-xs">Heading</td><td className="p-3">Section heading (optional)</td><td className="p-3"><code>Forensic Procedures</code></td></tr>
                         <tr><td className="p-3 font-mono text-xs">Question Text</td><td className="p-3">Body of question</td><td className="p-3"><code>Which of the following...</code></td></tr>
                         <tr><td className="p-3 font-mono text-xs">Choice A...N</td><td className="p-3">Options</td><td className="p-3"><code>Option Text</code></td></tr>
                         <tr><td className="p-3 font-mono text-xs">CorrectAnswer(s)</td><td className="p-3">Correct letter(s)</td><td className="p-3"><code>C</code> or <code>A,B</code></td></tr>
@@ -147,8 +152,8 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({ onClose }) => {
             <div className="mt-6 bg-amber-50 dark:bg-amber-900/10 p-4 rounded-xl border border-amber-100 dark:border-amber-900/30">
                 <h4 className="font-bold text-amber-800 dark:text-amber-500 mb-2 uppercase text-xs tracking-wider">Special Question Types</h4>
                 <ul className="list-disc pl-5 space-y-2 text-sm text-amber-900 dark:text-amber-200/80">
-                    <li><strong>Multi-Select:</strong> Add <code>[MULTI]</code> to the start of Question Text OR ensure CorrectAnswer(s) contains commas.</li>
-                    <li><strong>Matching:</strong> Add <code>[MATCH]</code> to the start of Question Text. Format choices as adjacent pairs (A matches B, C matches D).</li>
+                    <li><strong>Multi-Select:</strong> Add <code>[MULTI]</code> to the start of Question Text OR list comma-separated letters in CorrectAnswer(s) (e.g. <code>A,C</code>).</li>
+                    <li><strong>Matching:</strong> Add <code>[MATCH]</code> to Question Text, prefix each choice with its identifier (e.g. <code>1. HTTP</code>, <code>A. Port 80</code>), and list pairs on separate lines in CorrectAnswer(s) (e.g. <code>1,A</code> or <code>1.A</code>).</li>
                 </ul>
             </div>
           </div>

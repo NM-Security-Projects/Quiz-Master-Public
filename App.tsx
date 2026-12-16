@@ -1,12 +1,14 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Moon, Sun, Menu, X, Wrench, LogOut, RotateCcw, Database, Play, Info, ChevronRight, Loader2, Target, Brain, AlertTriangle, Dice5, UserCheck, HelpCircle, AlertCircle, CheckCircle2, PieChart, FileText, Save, Clock, Trash2, Beaker } from 'lucide-react';
+import { Moon, Sun, Menu, X, Wrench, LogOut, RotateCcw, Database, Play, Info, ChevronRight, Loader2, Target, Brain, AlertTriangle, Dice5, UserCheck, HelpCircle, AlertCircle, CheckCircle2, PieChart, FileText, Save, Clock, Trash2, Beaker, Key } from 'lucide-react';
 import { FileUpload } from './components/FileUpload';
 import { ConfigForm } from './components/ConfigForm';
 import { QuizInterface } from './components/QuizInterface';
 import { SummaryView } from './components/SummaryView';
 import { HelpMenu } from './components/HelpMenu';
 import { ReadmeModal } from './components/ReadmeModal';
+import { AISettingsModal } from './components/AISettingsModal';
+import { getApiKeyStatus } from './services/aiService';
 import { AppState, Question, QuizConfig, UserAnswer, DomainStat, ConfidenceLevel, SimMode, IntegrityReport, SessionType, SaveSlot } from './types';
 import { getQuestions, getDomainStats, initDatabase, getAbsoluteTotalCount, processAndMergeDatabases } from './services/sqliteService';
 import { persistenceService, PersistedSession } from './services/persistenceService';
@@ -67,6 +69,8 @@ const App: React.FC = () => {
   const [showDevToolsMenu, setShowDevToolsMenu] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showReadme, setShowReadme] = useState(false);
+  const [showAISettings, setShowAISettings] = useState(false);
+  const [hasAIKey, setHasAIKey] = useState<boolean>(() => Boolean(getApiKeyStatus().activeProvider));
   const [showIntegrityModal, setShowIntegrityModal] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
   const [showQuitConfirm, setShowQuitConfirm] = useState(false);
@@ -82,6 +86,12 @@ const App: React.FC = () => {
   const [pendingSimData, setPendingSimData] = useState<{config?: QuizConfig, mode: SimMode} | null>(null);
   
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncAIKeyStatus = () => setHasAIKey(Boolean(getApiKeyStatus().activeProvider));
+    window.addEventListener('qm_key_updated', syncAIKeyStatus);
+    return () => window.removeEventListener('qm_key_updated', syncAIKeyStatus);
+  }, []);
 
   const refreshSlots = async () => {
       const slots = await persistenceService.getSlots();
@@ -681,6 +691,14 @@ const App: React.FC = () => {
                   </button>
 
                   <button 
+                    onClick={() => { setShowAISettings(true); setShowMenu(false); }} 
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold uppercase tracking-wider text-left"
+                  >
+                    <span className="flex items-center gap-3"><Key size={14} /> AI Settings</span>
+                    <span className={`w-2 h-2 rounded-full ${hasAIKey ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} title={hasAIKey ? 'API Key Configured' : 'No API Key'} />
+                  </button>
+
+                  <button 
                     onClick={() => { setShowHelp(true); setShowMenu(false); }} 
                     className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold uppercase tracking-wider text-left"
                   >
@@ -929,6 +947,8 @@ const App: React.FC = () => {
       {showHelp && <HelpMenu onClose={() => setShowHelp(false)} />}
       
       {showReadme && <ReadmeModal onClose={() => setShowReadme(false)} />}
+
+      {showAISettings && <AISettingsModal onClose={() => setShowAISettings(false)} />}
     </div>
   );
 };

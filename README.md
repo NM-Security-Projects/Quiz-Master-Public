@@ -1,7 +1,9 @@
 
 # Adaptive Assessment Platform (Quiz Master)
 
-![React](https://img.shields.io/badge/React-19.0-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue) ![SQLite](https://img.shields.io/badge/SQL.js-WASM-orange) ![Gemini](https://img.shields.io/badge/Google%20Gemini-AI-purple)
+![React](https://img.shields.io/badge/React-19.0-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue) ![Vite](https://img.shields.io/badge/Vite-6-646CFF) ![SQLite](https://img.shields.io/badge/SQL.js-WASM-orange) ![Gemini](https://img.shields.io/badge/Google%20Gemini-AI-purple)
+
+**Live App:** [https://nm-security-projects.github.io/Quiz-Master-Public/](https://nm-security-projects.github.io/Quiz-Master-Public/)
 
 A high-performance educational tool designed to transform raw SQLite question banks into a dynamic, AI-enhanced examination environment. Built on a **local-first architecture**, this platform processes data entirely on the client side using WebAssembly (SQL.js). This design ensures **zero-latency interactions** and instant feedback, regardless of dataset size.
 
@@ -16,8 +18,8 @@ A high-performance educational tool designed to transform raw SQLite question ba
 *   **Instant Local Processing:** Uploads SQLite (`.db`) files directly to browser memory. Interactions are instantaneous as there are no server round-trips for fetching questions.
 *   **Local-First Architecture:** All database queries and answer grading occur locally within your browser using WebAssembly.
 *   **Zero Data Egress:** As a benefit of the local-first architecture, your proprietary question banks remain on your device and are never uploaded to a server.
-*   **Note:** An active internet connection is required to load the application shell and external libraries (React, Tailwind, SQL.js) upon initial launch.
-*   **State Persistence:** Uses IndexedDB to auto-save sessions, allowing you to close the tab and resume exactly where you left off.
+*   **Offline-First Bundle:** All styling (Tailwind CSS) and the SQLite WebAssembly engine (`sql-wasm.wasm`) are bundled directly into the app—no external CDN dependencies required.
+*   **State Persistence:** Uses IndexedDB to cache downloaded repositories and auto-save sessions, allowing you to close the tab and resume exactly where you left off.
 
 ### 🧠 Adaptive Learning
 *   **Save & Resume:** Multiple save slots allow you to pause long exams and return later without losing progress.
@@ -38,42 +40,42 @@ A high-performance educational tool designed to transform raw SQLite question ba
 
 ## 🚀 Getting Started
 
-### Prerequisites
+### Option A: Use the Hosted Web App
+Visit **[https://nm-security-projects.github.io/Quiz-Master-Public/](https://nm-security-projects.github.io/Quiz-Master-Public/)** directly in your browser—no installation required.
+
+### Option B: Run Locally
+
+#### Prerequisites
 *   Node.js (v18+)
-*   npm or yarn
-*   A Google Gemini or Chat GPT API Key (for AI features)
+*   npm
+*   (Optional) A Google Gemini or OpenAI API key for AI Tutor and Study Plan features
 
-### Installation (All steps should be done in Powershell with admin rights
-
+#### Installation
 1.  **Clone the repository**
     ```bash
     git clone https://github.com/NM-Security-Projects/Quiz-Master-Public.git
-    cd quiz-master
+    cd Quiz-Master-Public
     ```
-    
-2. **Install your favorite package manager. I like [Chocolatey](https://chocolatey.org/install)**
 
-3. **Install NPM With Cocolatey - [Instructions](https://vocon-it.com/2019/11/19/install-npm-using-chocolatey-on-windows/)**
- 
-4.  **Install dependencies (Make sure you are in your ~\quiz-master\ directory**
+2.  **Install dependencies**
     ```bash
-        npm install
+    npm install
     ```
 
-5. **Revert your execution policy back to restricted (optional, but encouraged)**
-   ```bash
-   Set-ExecutionPolicy -ExecutionPolicy Restricted -Scope CurrentUser
-   ```
-   
-6.  **Configure Environment (Optional)**
+3.  **Configure AI Keys (Optional)**
+    You can enter your Gemini or OpenAI API key directly inside the app via **Menu → AI Settings** (stored locally in your browser), or copy `.env.example` to `.env` for local development:
+    ```env
+    VITE_GOOGLE_API_KEY=your_gemini_key_here
+    # or
+    VITE_OPENAI_API_KEY=your_openai_key_here
+    ```
 
-    If you want, Modify the `.env` file and add an API key for AI feedback (supports Google Gemini or Chat GPT)
-
-8.  **Run the application**
+4.  **Run the development server**
     ```bash
-    npm start
+    npm run dev
     ```
-9. **Open [http://localhost:3000](http://localhost:3000) to view the app in your browser.**
+
+5.  **Open the local URL shown in your terminal** (typically `http://localhost:5173`).
 
 ---
 
@@ -106,12 +108,13 @@ The application prioritizes the following exact column headings (case-insensitiv
 1.  **Multi-Select:**
     *   Add `[MULTI]` to the start of `Question Text` OR ensure `CorrectAnswer(s)` contains commas (e.g., "A,C").
 2.  **Matching / Drag-and-Drop:**
-    *   Add `[MATCH]` to the start of `Question Text`.
-    *   Format your choices as adjacent pairs. `Choice A` matches with `Choice B`, `Choice C` matches with `Choice D`, and so on.
-    *   *Example Choice A:* "HTTP" (The Item)
-    *   *Example Choice B:* "Port 80" (The Match)
-    *   *Example Choice C:* "HTTPS" (The Item)
-    *   *Example Choice D:* "Port 443" (The Match)
+    *   Add `[MATCH]` to `Question Text`.
+    *   Prefix each choice with its identifier character (e.g., `1. HTTP`, `2. HTTPS`, `A. Port 80`, `B. Port 443`).
+    *   List each correct pair on a new line in `CorrectAnswer(s)` separated by `,`, `.`, `:`, or `-`:
+        ```text
+        1,A
+        2,B
+        ```
 
 ---
 
@@ -179,8 +182,8 @@ Located in the specific "DevTools" menu (Wrench icon) inside the Quiz view.
 
 ## ⚠️ Troubleshooting
 
-**App doesn't load after navigating to http://localhost:3000**
-*   Double check you followed the installation instructions exactly. Please reach out if you are still having trouble - https://www.linkedin.com/in/nickm42/
+**App doesn't load after running `npm run dev`**
+*   Ensure Node.js 18+ is installed and run `npm install` inside `Quiz-Master-Public`. Check the terminal output for the Vite dev server URL (usually `http://localhost:5173`). If you're still stuck, reach out at https://www.linkedin.com/in/nickm42/.
 
 **"Database is empty" error:**
 *   Ensure your SQLite file has a table.
@@ -188,7 +191,7 @@ Located in the specific "DevTools" menu (Wrench icon) inside the Quiz view.
 
 **AI Features not working:**
 *   Check your internet connection.
-*   Ensure a valid `API_KEY` is set in your `.env` file (or injected via your deployment platform).
+*   Open **Menu → AI Settings** and verify a valid Gemini or OpenAI API key is saved (or check your local `.env` file).
 *   Check the browser console for 403 (Permission) or 429 (Quota) errors.
 
 **Performance issues with large files:**

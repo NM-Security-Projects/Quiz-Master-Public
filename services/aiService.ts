@@ -1,29 +1,67 @@
 
-import { GoogleGenAI, Type } from "@google/genai";
-import OpenAI from "openai";
 import { Question, UserAnswer, GroundingLink } from "../types";
+
+export type AIProvider = 'GEMINI' | 'OPENAI';
 
 export interface AIExplanationResult {
   text: string;
   links?: GroundingLink[];
 }
 
+export interface ApiKeyStatus {
+  activeProvider: AIProvider | null;
+  preferredProvider: AIProvider | null;
+  geminiConfigured: boolean;
+  openaiConfigured: boolean;
+  geminiSource: 'local' | 'env' | null;
+  openaiSource: 'local' | 'env' | null;
+  geminiMasked: string;
+  openaiMasked: string;
+}
+
 // --- Configuration & Helpers ---
 
 const LS_GOOGLE_KEY = 'qm_google_key';
 const LS_OPENAI_KEY = 'qm_openai_key';
+const LS_PREFERRED_PROVIDER = 'qm_preferred_provider';
 
-export const saveApiKey = (provider: 'GEMINI' | 'OPENAI', key: string) => {
+const maskKey = (key: string): string => {
+    if (!key) return "";
+    if (key.length <= 8) return "••••••••";
+    return `${key.slice(0, 4)}••••••••${key.slice(-4)}`;
+};
+
+export const saveApiKey = (provider: AIProvider, key: string) => {
     if (typeof window === 'undefined') return;
-    if (provider === 'GEMINI') localStorage.setItem(LS_GOOGLE_KEY, key);
-    else localStorage.setItem(LS_OPENAI_KEY, key);
+    const trimmed = key.trim();
+    if (provider === 'GEMINI') localStorage.setItem(LS_GOOGLE_KEY, trimmed);
+    else localStorage.setItem(LS_OPENAI_KEY, trimmed);
+    localStorage.setItem(LS_PREFERRED_PROVIDER, provider);
     window.dispatchEvent(new CustomEvent('qm_key_updated', { detail: { provider } }));
+};
+
+export const setPreferredProvider = (provider: AIProvider) => {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem(LS_PREFERRED_PROVIDER, provider);
+    window.dispatchEvent(new CustomEvent('qm_key_updated', { detail: { provider } }));
+};
+
+export const clearApiKey = (provider: AIProvider) => {
+    if (typeof window === 'undefined') return;
+    if (provider === 'GEMINI') localStorage.removeItem(LS_GOOGLE_KEY);
+    else localStorage.removeItem(LS_OPENAI_KEY);
+    if (localStorage.getItem(LS_PREFERRED_PROVIDER) === provider) {
+        localStorage.removeItem(LS_PREFERRED_PROVIDER);
+    }
+    window.dispatchEvent(new CustomEvent('qm_key_updated', { detail: { provider, cleared: true } }));
 };
 
 export const clearApiKeys = () => {
     if (typeof window === 'undefined') return;
     localStorage.removeItem(LS_GOOGLE_KEY);
     localStorage.removeItem(LS_OPENAI_KEY);
+    localStorage.removeItem(LS_PREFERRED_PROVIDER);
+    window.dispatchEvent(new CustomEvent('qm_key_updated', { detail: { cleared: true } }));
 };
 
 const getGoogleKey = (): string => {
@@ -94,15 +132,47 @@ const getOpenAIKey = (): string => {
     return "";
 };
 
-// Determine active provider based on keys
-const getActiveProvider = () => {
+// Determine active provider based on preferred selection & available keys
+const isValidKey = (k: string) => Boolean(k && !k.includes("PasteAPIKey"));
+
+const getPreferredProviderInternal = (): AIProvider | null => {
+    if (typeof window === 'undefined') return null;
+    const pref = localStorage.getItem(LS_PREFERRED_PROVIDER);
+    return pref === 'GEMINI' || pref === 'OPENAI' ? pref : null;
+};
+
+const getActiveProvider = (): AIProvider | null => {
     const gKey = getGoogleKey();
-    if (gKey && !gKey.includes("PasteAPIKey")) return 'GEMINI';
-    
     const oKey = getOpenAIKey();
-    if (oKey && !oKey.includes("PasteAPIKey")) return 'OPENAI';
-    
+    const hasGemini = isValidKey(gKey);
+    const hasOpenAI = isValidKey(oKey);
+    const pref = getPreferredProviderInternal();
+
+    if (pref === 'GEMINI' && hasGemini) return 'GEMINI';
+    if (pref === 'OPENAI' && hasOpenAI) return 'OPENAI';
+    if (hasGemini) return 'GEMINI';
+    if (hasOpenAI) return 'OPENAI';
     return null;
+};
+
+export const getApiKeyStatus = (): ApiKeyStatus => {
+    const localG = typeof window !== 'undefined' ? (localStorage.getItem(LS_GOOGLE_KEY) || "") : "";
+    const localO = typeof window !== 'undefined' ? (localStorage.getItem(LS_OPENAI_KEY) || "") : "";
+    const gKey = getGoogleKey();
+    const oKey = getOpenAIKey();
+    const geminiConfigured = isValidKey(gKey);
+    const openaiConfigured = isValidKey(oKey);
+
+    return {
+        activeProvider: getActiveProvider(),
+        preferredProvider: getPreferredProviderInternal(),
+        geminiConfigured,
+        openaiConfigured,
+        geminiSource: geminiConfigured ? (isValidKey(localG) ? 'local' : 'env') : null,
+        openaiSource: openaiConfigured ? (isValidKey(localO) ? 'local' : 'env') : null,
+        geminiMasked: geminiConfigured ? maskKey(gKey) : "",
+        openaiMasked: openaiConfigured ? maskKey(oKey) : ""
+    };
 };
 
 // Utility to clean markdown fences from JSON responses
@@ -119,14 +189,17 @@ const cleanJsonOutput = (text: string): string => {
 // --- GEMINI DRIVER ---
 
 const geminiDriver = {
-    getClient: () => {
+    getClient: async () => {
         const key = getGoogleKey();
-        return key ? new GoogleGenAI({ apiKey: key }) : null;
+        if (!key) return null;
+        const { GoogleGenAI, Type } = await import("@google/genai");
+        return { ai: new GoogleGenAI({ apiKey: key }), Type };
     },
 
     getExplanation: async (question: Question, userAnswer: string | string[] | null, useWebSearch: boolean): Promise<AIExplanationResult> => {
-        const ai = geminiDriver.getClient();
-        if (!ai) throw new Error("Gemini Client Init Failed");
+        const client = await geminiDriver.getClient();
+        if (!client) throw new Error("Gemini Client Init Failed");
+        const { ai } = client;
 
         const prompt = `
           You are an expert CISSP instructor and mentor. 
@@ -174,8 +247,9 @@ const geminiDriver = {
     },
 
     getStudyPlan: async (performanceData: any) => {
-        const ai = geminiDriver.getClient();
-        if (!ai) throw new Error("Gemini Client Init Failed");
+        const client = await geminiDriver.getClient();
+        if (!client) throw new Error("Gemini Client Init Failed");
+        const { ai, Type } = client;
 
         const prompt = `
           You are an expert CISSP Study Coach. Analyze the following quiz results and create a personalized study plan.
@@ -217,8 +291,9 @@ const geminiDriver = {
     },
 
     getContextAnalysis: async (frictionPoints: any) => {
-        const ai = geminiDriver.getClient();
-        if (!ai) throw new Error("Gemini Client Init Failed");
+        const client = await geminiDriver.getClient();
+        if (!client) throw new Error("Gemini Client Init Failed");
+        const { ai } = client;
 
         const prompt = `
           You are an elite CISSP diagnostician. Your task is to perform "Contextual Cross-Referencing" on a student's mistakes.
@@ -250,13 +325,15 @@ const geminiDriver = {
 // --- OPENAI DRIVER ---
 
 const openAIDriver = {
-    getClient: () => {
+    getClient: async () => {
         const key = getOpenAIKey();
-        return key ? new OpenAI({ apiKey: key, dangerouslyAllowBrowser: true }) : null;
+        if (!key) return null;
+        const { default: OpenAI } = await import("openai");
+        return new OpenAI({ apiKey: key, dangerouslyAllowBrowser: true });
     },
 
     getExplanation: async (question: Question, userAnswer: string | string[] | null, useWebSearch: boolean): Promise<AIExplanationResult> => {
-        const client = openAIDriver.getClient();
+        const client = await openAIDriver.getClient();
         if (!client) throw new Error("OpenAI Client Init Failed");
 
         // OpenAI does not natively support Search Grounding in the base chat API without external tools.
@@ -299,7 +376,7 @@ const openAIDriver = {
     },
 
     getStudyPlan: async (performanceData: any) => {
-        const client = openAIDriver.getClient();
+        const client = await openAIDriver.getClient();
         if (!client) throw new Error("OpenAI Client Init Failed");
 
         const prompt = `
@@ -329,7 +406,7 @@ const openAIDriver = {
     },
 
     getContextAnalysis: async (frictionPoints: any) => {
-        const client = openAIDriver.getClient();
+        const client = await openAIDriver.getClient();
         if (!client) throw new Error("OpenAI Client Init Failed");
 
         const prompt = `

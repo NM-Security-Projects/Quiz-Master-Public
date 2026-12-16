@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { X, Info, ShieldCheck, Database, BrainCircuit, Zap, BarChart3, Settings2, HelpCircle, Lock } from 'lucide-react';
+import { X, Info, ShieldCheck, Database, BrainCircuit, Zap, BarChart3, HelpCircle, Lock, BookOpen } from 'lucide-react';
 
 interface HelpMenuProps {
   onClose: () => void;
@@ -9,34 +9,34 @@ interface HelpMenuProps {
 export const HelpMenu: React.FC<HelpMenuProps> = ({ onClose }) => {
   const features = [
     {
+      icon: BookOpen,
+      title: "Book Companion & Journey Mode",
+      desc: "Study chapter-by-chapter alongside your physical books, or run sequential Journey sessions with multi-slot Save & Resume."
+    },
+    {
       icon: Database,
-      title: "Secure Local Processing",
-      desc: "Process large question banks locally via SQL.js. Your custom database never leaves this device."
+      title: "Offline-First Local Processing",
+      desc: "Runs SQLite directly in your browser via bundled WebAssembly (SQL.js) and caches repositories locally in IndexedDB."
     },
     {
       icon: Lock,
       title: "Zero Data Egress",
-      desc: "With the exception of optional AI features and reports you download, no data is transmitted to the cloud."
+      desc: "Your databases and session progress stay on your device. External requests only occur for optional AI analysis."
     },
     {
       icon: Zap,
       title: "Interactive Quiz Engine",
-      desc: "Right-click to eliminate options, utilize a 3-tier hint system, and manage multi-select questions."
+      desc: "Right-click to strike out options, use progressive hints, and practice Single-Choice, Multi-Select, and Matching questions."
     },
     {
       icon: BarChart3,
       title: "Hierarchy Analytics",
-      desc: "Deep-dive performance tracking across Domains, Sub-domains, and specific Topics."
-    },
-    {
-      icon: ShieldCheck,
-      title: "Mastery Metrics",
-      desc: "Go beyond accuracy with 'True Mastery'—identifying where you are both correct and confident."
+      desc: "Pinpoint knowledge gaps across Domains, Sub-domains, Topics, as well as Book Chapters and Section Headings."
     },
     {
       icon: BrainCircuit,
       title: "AI Strategy Suite",
-      desc: "Leverage Gemini AI for conceptual explanations, personalized study plans, and semantic gap analysis."
+      desc: "Configure your Gemini or OpenAI API key in AI Settings for conceptual explanations, web-grounded verification, and study roadmaps."
     }
   ];
 
@@ -52,7 +52,7 @@ export const HelpMenu: React.FC<HelpMenuProps> = ({ onClose }) => {
             </div>
             <div>
               <h2 className="text-2xl font-black text-slate-800 dark:text-white uppercase tracking-tight">Help & Documentation</h2>
-              <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Protocol Version 5.0.0</p>
+              <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Local-First Assessment Engine</p>
             </div>
           </div>
           <button 
@@ -125,7 +125,7 @@ export const HelpMenu: React.FC<HelpMenuProps> = ({ onClose }) => {
 
         {/* Footer */}
         <div className="p-6 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 text-center">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em]">Built for CISSP Mastery &bull; 2025</p>
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em]">Built for Certification Mastery &bull; Local-First</p>
         </div>
       </div>
     </div>

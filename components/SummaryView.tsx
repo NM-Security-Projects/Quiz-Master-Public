@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { UserAnswer, GroundingLink } from '../types';
 import { CheckCircle2, XCircle, RotateCcw, AlertCircle, ChevronDown, ChevronUp, ArrowRight, SkipForward, Folder, FolderOpen, BrainCircuit, Sparkles, Loader2, Target, ShieldAlert, ShieldCheck, Microscope, Info, Filter, Bookmark, Hash, ListChecks, BookOpen, GraduationCap, TrendingUp, Lightbulb, Download, FileText, Check, Copy, Activity, Flag, Globe, ExternalLink, Key } from 'lucide-react';
 import { PerformanceAnalysis } from './PerformanceAnalysis';
@@ -82,6 +82,17 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
   // Key Entry State
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [manualKey, setManualKey] = useState("");
+
+  useEffect(() => {
+    const onKeyUpdate = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail?.cleared) {
+        setShowKeyInput(false);
+      }
+    };
+    window.addEventListener('qm_key_updated', onKeyUpdate);
+    return () => window.removeEventListener('qm_key_updated', onKeyUpdate);
+  }, []);
 
   const filteredAnswersList = useMemo(() => {
     return answers.filter(a => {
