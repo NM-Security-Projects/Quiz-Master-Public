@@ -661,6 +661,12 @@ const App: React.FC = () => {
             >
                 <div className="w-7 h-7 bg-brand-600 rounded-lg flex items-center justify-center text-white font-black text-base shadow-lg shadow-brand-500/20">Q</div>
                 <span className="font-black text-base text-slate-800 dark:text-white tracking-tight">Quiz Master</span>
+                <span
+                  title={`Version ${__APP_VERSION__} (Build ${__BUILD_SHA__})\nBuilt: ${new Date(__BUILD_TIME__).toLocaleString()}`}
+                  className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 select-all"
+                >
+                  v{__APP_VERSION__} · {__BUILD_SHA__}
+                </span>
             </div>
 
             <div className="flex items-center gap-2 relative" ref={menuRef}>
