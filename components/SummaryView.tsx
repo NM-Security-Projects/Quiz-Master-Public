@@ -88,6 +88,8 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
       const detail = (e as CustomEvent).detail;
       if (!detail?.cleared) {
         setShowKeyInput(false);
+        setAiPlan((prev: any) => (prev?.isError || prev?.encouragement?.includes('API Key') ? null : prev));
+        setContextualAnalysis(prev => (prev && (prev.includes('No valid API Key') || prev.startsWith('Error:')) ? null : prev));
       }
     };
     window.addEventListener('qm_key_updated', onKeyUpdate);
@@ -424,7 +426,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
                         onClick={handleSaveKey}
                         className="px-6 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold text-xs uppercase tracking-wider shadow-lg shadow-red-500/20 transition-all"
                     >
-                        Save & Reload
+                        Save Key
                     </button>
                 </div>
                 <p className="mt-2 text-[10px] text-red-500 dark:text-red-400 italic">
@@ -436,12 +438,25 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
         {/* ... (AI Analysis Sections) ... */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
             <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-200 dark:border-slate-800 p-5">
-                <div className="flex items-center gap-3 mb-3">
-                    <div className="p-2 rounded-xl bg-brand-100 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400"><TrendingUp size={20} /></div>
-                    <div>
-                        <h3 className="text-base font-black uppercase tracking-tight text-slate-800 dark:text-white">AI Tactical Roadmap</h3>
-                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Growth Vector Analysis</p>
+                <div className="flex items-center justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-3">
+                        <div className="p-2 rounded-xl bg-brand-100 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400"><TrendingUp size={20} /></div>
+                        <div>
+                            <h3 className="text-base font-black uppercase tracking-tight text-slate-800 dark:text-white">AI Tactical Roadmap</h3>
+                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Growth Vector Analysis</p>
+                        </div>
                     </div>
+                    {aiPlan && (
+                        <button
+                            onClick={handleGenerateStudyPlan}
+                            disabled={isAiPlanLoading}
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-slate-500 hover:text-brand-600 dark:text-slate-300 text-[9px] font-black uppercase tracking-wider transition-colors disabled:opacity-50"
+                            title="Regenerate Study Plan"
+                        >
+                            {isAiPlanLoading ? <Loader2 className="animate-spin" size={11} /> : <RotateCcw size={11} />}
+                            {aiPlan.isError ? 'Retry' : 'Refresh'}
+                        </button>
+                    )}
                 </div>
                 
                 {!aiPlan ? (
@@ -451,21 +466,36 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
                     </button>
                 ) : (
                     <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
-                        <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border dark:border-slate-700">
-                            <p className="text-[11px] font-medium leading-relaxed italic text-slate-600 dark:text-slate-300">"{aiPlan.overallAssessment}"</p>
+                        <div className={`p-4 rounded-xl border ${aiPlan.isError ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/40' : 'bg-slate-50 dark:bg-slate-800/50 dark:border-slate-700'}`}>
+                            <p className={`text-[11px] font-medium leading-relaxed ${aiPlan.isError ? 'text-red-600 dark:text-red-400' : 'italic text-slate-600 dark:text-slate-300'}`}>"{aiPlan.overallAssessment}"</p>
                         </div>
-                        <div className="space-y-2">
-                            <h4 className="text-[9px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-2"><Target size={12} /> Focus Vector</h4>
-                            {aiPlan.topWeaknesses.map((w: any, i: number) => (
-                                <div key={i} className="flex gap-3">
-                                    <div className="text-[10px] font-black text-brand-600">0{i+1}</div>
-                                    <div>
-                                        <div className="text-[11px] font-black uppercase text-slate-700 dark:text-slate-200">{w.topic}</div>
-                                        <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">{w.reason}</div>
+                        {Array.isArray(aiPlan.topWeaknesses) && aiPlan.topWeaknesses.length > 0 && (
+                            <div className="space-y-2">
+                                <h4 className="text-[9px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-2"><Target size={12} /> Focus Vector</h4>
+                                {aiPlan.topWeaknesses.map((w: any, i: number) => (
+                                    <div key={i} className="flex gap-3">
+                                        <div className="text-[10px] font-black text-brand-600">0{i+1}</div>
+                                        <div>
+                                            <div className="text-[11px] font-black uppercase text-slate-700 dark:text-slate-200">{w.topic}</div>
+                                            <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">{w.reason}</div>
+                                        </div>
                                     </div>
-                                </div>
-                            ))}
-                        </div>
+                                ))}
+                            </div>
+                        )}
+                        {Array.isArray(aiPlan.studyStrategy) && aiPlan.studyStrategy.length > 0 && (
+                            <div className="space-y-1.5">
+                                <h4 className="text-[9px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-2"><GraduationCap size={12} /> Action Plan</h4>
+                                <ul className="space-y-1">
+                                    {aiPlan.studyStrategy.map((step: string, i: number) => (
+                                        <li key={i} className="text-[10px] font-medium text-slate-600 dark:text-slate-300 flex items-start gap-2">
+                                            <ArrowRight size={10} className="text-brand-500 shrink-0 mt-0.5" />
+                                            <span>{step}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                         <div className="pt-2 border-t dark:border-slate-800">
                             <p className="text-[10px] font-bold text-brand-600 dark:text-brand-400 flex items-center gap-2"><Lightbulb size={12} /> {aiPlan.encouragement}</p>
                         </div>
@@ -474,12 +504,25 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
             </div>
 
             <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col">
-                <div className="flex items-center gap-3 mb-3">
-                    <div className="p-2 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400"><BrainCircuit size={20} /></div>
-                    <div>
-                        <h3 className="text-base font-black uppercase tracking-tight text-slate-800 dark:text-white">Semantic Friction Analysis</h3>
-                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Pattern Recognition Diagnostics</p>
+                <div className="flex items-center justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-3">
+                        <div className="p-2 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400"><BrainCircuit size={20} /></div>
+                        <div>
+                            <h3 className="text-base font-black uppercase tracking-tight text-slate-800 dark:text-white">Semantic Friction Analysis</h3>
+                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Pattern Recognition Diagnostics</p>
+                        </div>
                     </div>
+                    {contextualAnalysis && (
+                        <button
+                            onClick={handleGenerateContextAnalysis}
+                            disabled={isContextLoading}
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-slate-500 hover:text-indigo-600 dark:text-slate-300 text-[9px] font-black uppercase tracking-wider transition-colors disabled:opacity-50"
+                            title="Regenerate Semantic Friction Analysis"
+                        >
+                            {isContextLoading ? <Loader2 className="animate-spin" size={11} /> : <RotateCcw size={11} />}
+                            {contextualAnalysis.includes("disabled") || contextualAnalysis.startsWith("Error") ? 'Retry' : 'Refresh'}
+                        </button>
+                    )}
                 </div>
 
                 {!contextualAnalysis ? (
@@ -600,9 +643,20 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
                                                                         <Globe size={9} /> Web Grounding
                                                                     </label>
                                                                     {ans.aiExplanation && (
-                                                                        <button onClick={() => handleCopyAi(ans)} className="text-[8px] font-black uppercase text-brand-400 hover:text-brand-700">
-                                                                            {copiedMap[ans.question.id] ? "Copied" : "Copy"}
-                                                                        </button>
+                                                                        <>
+                                                                            <button
+                                                                                onClick={() => handleAskAiForAnswer(ans)}
+                                                                                disabled={isAiLoadingMap[ans.question.id]}
+                                                                                className="text-[8px] font-black uppercase text-brand-500 hover:text-brand-700 flex items-center gap-0.5 disabled:opacity-50"
+                                                                                title="Regenerate AI explanation"
+                                                                            >
+                                                                                {isAiLoadingMap[ans.question.id] ? <Loader2 className="animate-spin" size={8} /> : <RotateCcw size={8} />}
+                                                                                Retry
+                                                                            </button>
+                                                                            <button onClick={() => handleCopyAi(ans)} className="text-[8px] font-black uppercase text-brand-400 hover:text-brand-700">
+                                                                                {copiedMap[ans.question.id] ? "Copied" : "Copy"}
+                                                                            </button>
+                                                                        </>
                                                                     )}
                                                                 </div>
                                                             </div>
@@ -617,7 +671,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
                                                                 </button>
                                                             ) : (
                                                                 <div className="space-y-3">
-                                                                    <p className="leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{ans.aiExplanation}</p>
+                                                                    <p className={`leading-relaxed whitespace-pre-wrap ${ans.aiExplanation.startsWith('Error') || ans.aiExplanation.includes('No valid API Key') ? 'text-red-600 dark:text-red-400 font-medium' : 'text-slate-600 dark:text-slate-300'}`}>{ans.aiExplanation}</p>
                                                                     {ans.aiGroundingLinks && ans.aiGroundingLinks.length > 0 && (
                                                                         <div className="mt-2 pt-2 border-t border-brand-100 dark:border-brand-900/20">
                                                                             <h5 className="text-[8px] font-black text-brand-500 uppercase tracking-widest mb-1.5 flex items-center gap-1">

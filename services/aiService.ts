@@ -186,20 +186,60 @@ const cleanJsonOutput = (text: string): string => {
   return clean;
 };
 
-// --- GEMINI DRIVER ---
+// --- GEMINI DRIVER (Interactions API + Gemini 4 Hydrogen) ---
+
+const GEMINI_MODEL = 'gemini-4-hydrogen';
+
+const extractInteractionGroundingLinks = (interaction: any): GroundingLink[] => {
+    const seen = new Set<string>();
+    const links: GroundingLink[] = [];
+    const steps = Array.isArray(interaction?.steps) ? interaction.steps : [];
+
+    for (const step of steps) {
+        if (step?.type !== 'model_output' || !Array.isArray(step.content)) continue;
+        for (const block of step.content) {
+            if (!Array.isArray(block?.annotations)) continue;
+            for (const ann of block.annotations) {
+                const uri = ann?.url || ann?.uri;
+                if (ann?.type === 'url_citation' && uri && !seen.has(uri)) {
+                    seen.add(uri);
+                    links.push({ uri, title: ann.title || uri });
+                }
+            }
+        }
+    }
+    return links;
+};
+
+const extractInteractionText = (interaction: any): string => {
+    if (typeof interaction?.output_text === 'string' && interaction.output_text.trim()) {
+        return interaction.output_text;
+    }
+    const steps = Array.isArray(interaction?.steps) ? interaction.steps : [];
+    const parts: string[] = [];
+    for (const step of steps) {
+        if (step?.type === 'model_output' && Array.isArray(step.content)) {
+            for (const block of step.content) {
+                if (block?.type === 'text' && typeof block.text === 'string') {
+                    parts.push(block.text);
+                }
+            }
+        }
+    }
+    return parts.join('\n').trim();
+};
 
 const geminiDriver = {
     getClient: async () => {
         const key = getGoogleKey();
         if (!key) return null;
-        const { GoogleGenAI, Type } = await import("@google/genai");
-        return { ai: new GoogleGenAI({ apiKey: key }), Type };
+        const { GoogleGenAI } = await import("@google/genai");
+        return new GoogleGenAI({ apiKey: key });
     },
 
     getExplanation: async (question: Question, userAnswer: string | string[] | null, useWebSearch: boolean): Promise<AIExplanationResult> => {
-        const client = await geminiDriver.getClient();
-        if (!client) throw new Error("Gemini Client Init Failed");
-        const { ai } = client;
+        const ai = await geminiDriver.getClient();
+        if (!ai) throw new Error("Gemini Client Init Failed");
 
         const prompt = `
           You are an expert CISSP instructor and mentor. 
@@ -212,7 +252,7 @@ const geminiDriver = {
           DATABASE EXPLANATION: ${question.explanation}
           DOMAIN: ${question.domain} / ${question.subDomain}
           
-          ${useWebSearch ? "CRITICAL: The student has requested a REAL-TIME WEB VERIFICATION. Use Google Search to verify if the technical details in this question/explanation match the LATEST 2024/2025 CISSP exam objectives and security standards. If the database info is outdated, point it out explicitly." : ""}
+          ${useWebSearch ? "CRITICAL: The student has requested a REAL-TIME WEB VERIFICATION. Use Google Search to verify if the technical details in this question/explanation match the latest CISSP exam objectives and security standards. If the database info is outdated, point it out explicitly." : ""}
 
           Please provide:
           1. A simplified "In Plain English" summary of the core concept.
@@ -223,36 +263,29 @@ const geminiDriver = {
           Keep the tone encouraging, professional, and concise. Format with clear headings and bullet points.
         `;
 
-        const response = await ai.models.generateContent({
-          model: 'gemini-2.5-pro',
-          contents: prompt,
-          config: {
-            maxOutputTokens: 6000,
-            thinkingConfig: { thinkingBudget: 2000 },
-            tools: useWebSearch ? [{ googleSearch: {} }] : []
-          }
+        const interaction = await ai.interactions.create({
+          model: GEMINI_MODEL,
+          input: prompt,
+          store: false,
+          generation_config: {
+            thinking_level: 'medium',
+            max_output_tokens: 32768,
+          },
+          ...(useWebSearch ? { tools: [{ type: 'google_search' }] } : {}),
         });
 
-        const text = response.text || "No explanation generated.";
-        const links: GroundingLink[] = [];
-
-        const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
-        if (groundingChunks) {
-          groundingChunks.forEach((chunk: any) => {
-            if (chunk.web) links.push({ uri: chunk.web.uri, title: chunk.web.title });
-          });
-        }
+        const text = extractInteractionText(interaction) || "No explanation generated.";
+        const links = extractInteractionGroundingLinks(interaction);
 
         return { text, links: links.length > 0 ? links : undefined };
     },
 
     getStudyPlan: async (performanceData: any) => {
-        const client = await geminiDriver.getClient();
-        if (!client) throw new Error("Gemini Client Init Failed");
-        const { ai, Type } = client;
+        const ai = await geminiDriver.getClient();
+        if (!ai) throw new Error("Gemini Client Init Failed");
 
         const prompt = `
-          You are an expert CISSP Study Coach. Analyze the following quiz results and create a personalized study plan.
+          You are an expert CISSP Study Coach. Analyze the following aggregated quiz results and create a personalized study plan.
           RESULTS: ${JSON.stringify(performanceData)}
           
           Please provide a structured response in JSON format with the following keys:
@@ -262,38 +295,49 @@ const geminiDriver = {
           - "encouragement": A motivational closing sentence.
         `;
 
-        const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
-          contents: prompt,
-          config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
+        const interaction = await ai.interactions.create({
+          model: GEMINI_MODEL,
+          input: prompt,
+          store: false,
+          generation_config: {
+            thinking_level: 'low',
+            max_output_tokens: 32768,
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
               properties: {
-                overallAssessment: { type: Type.STRING },
+                overallAssessment: { type: 'string' },
                 topWeaknesses: {
-                  type: Type.ARRAY,
+                  type: 'array',
                   items: {
-                    type: Type.OBJECT,
-                    properties: { topic: { type: Type.STRING }, reason: { type: Type.STRING } },
-                    required: ["topic", "reason"]
-                  }
+                    type: 'object',
+                    properties: {
+                      topic: { type: 'string' },
+                      reason: { type: 'string' },
+                    },
+                    required: ['topic', 'reason'],
+                  },
                 },
-                studyStrategy: { type: Type.ARRAY, items: { type: Type.STRING } },
-                encouragement: { type: Type.STRING }
+                studyStrategy: {
+                  type: 'array',
+                  items: { type: 'string' },
+                },
+                encouragement: { type: 'string' },
               },
-              required: ["overallAssessment", "topWeaknesses", "studyStrategy", "encouragement"]
-            }
-          }
+              required: ['overallAssessment', 'topWeaknesses', 'studyStrategy', 'encouragement'],
+            },
+          },
         });
 
-        return JSON.parse(cleanJsonOutput(response.text || "{}"));
+        return JSON.parse(cleanJsonOutput(extractInteractionText(interaction) || "{}"));
     },
 
     getContextAnalysis: async (frictionPoints: any) => {
-        const client = await geminiDriver.getClient();
-        if (!client) throw new Error("Gemini Client Init Failed");
-        const { ai } = client;
+        const ai = await geminiDriver.getClient();
+        if (!ai) throw new Error("Gemini Client Init Failed");
 
         const prompt = `
           You are an elite CISSP diagnostician. Your task is to perform "Contextual Cross-Referencing" on a student's mistakes.
@@ -309,16 +353,17 @@ const geminiDriver = {
           Format with clean, professional Markdown. Use bolding for emphasis. Keep it targeted and impactful.
         `;
 
-        const response = await ai.models.generateContent({
-          model: "gemini-2.5-pro",
-          contents: prompt,
-          config: {
-            maxOutputTokens: 8000,
-            thinkingConfig: { thinkingBudget: 2000 }
-          }
+        const interaction = await ai.interactions.create({
+          model: GEMINI_MODEL,
+          input: prompt,
+          store: false,
+          generation_config: {
+            thinking_level: 'medium',
+            max_output_tokens: 32768,
+          },
         });
 
-        return response.text || "No analysis available.";
+        return extractInteractionText(interaction) || "No analysis available.";
     }
 };
 
@@ -461,21 +506,45 @@ export const getAIStudyPlan = async (answers: UserAnswer[]) => {
 
     if (!provider) {
         return {
-            overallAssessment: "AI Study Plan Unavailable",
+            isError: true,
+            overallAssessment: "AI Study Plan Unavailable — configure a Gemini or OpenAI key in Menu → AI Settings.",
             topWeaknesses: [],
-            studyStrategy: ["To enable AI analysis, please configure a valid API Key."],
+            studyStrategy: ["Open Menu → AI Settings to add your API key, then click Retry."],
             encouragement: "API Key Missing"
         };
     }
 
     try {
-        const performanceData = answers.map(a => ({
-            domain: a.question.domain,
-            subDomain: a.question.subDomain,
-            isCorrect: a.isCorrect,
-            confidence: a.confidence,
-            isSkipped: a.isSkipped
-        }));
+        // Aggregate results by domain & sub-domain so large sessions (1,700+ questions) stay compact and fast
+        const summaryMap = new Map<string, { domain: string; subDomain: string; total: number; correct: number; danger: number; gap: number; lucky: number; mastery: number; skipped: number }>();
+        answers.forEach(a => {
+            const domain = a.question.domain || 'Uncategorized';
+            const subDomain = a.question.subDomain || 'General';
+            const key = `${domain}||${subDomain}`;
+            if (!summaryMap.has(key)) {
+                summaryMap.set(key, { domain, subDomain, total: 0, correct: 0, danger: 0, gap: 0, lucky: 0, mastery: 0, skipped: 0 });
+            }
+            const bucket = summaryMap.get(key)!;
+            bucket.total += 1;
+            if (a.isSkipped) {
+                bucket.skipped += 1;
+            } else if (a.isCorrect) {
+                bucket.correct += 1;
+                if (a.confidence === 'high') bucket.mastery += 1;
+                else if (a.confidence !== null) bucket.lucky += 1;
+            } else {
+                if (a.confidence === 'high') bucket.danger += 1;
+                else if (a.confidence !== null) bucket.gap += 1;
+            }
+        });
+
+        const performanceData = {
+            totalQuestions: answers.length,
+            totalCorrect: answers.filter(a => a.isCorrect).length,
+            breakdown: Array.from(summaryMap.values())
+                .sort((a, b) => (b.danger + b.gap) - (a.danger + a.gap))
+                .slice(0, 60)
+        };
 
         if (provider === 'GEMINI') {
             return await geminiDriver.getStudyPlan(performanceData);
@@ -485,10 +554,11 @@ export const getAIStudyPlan = async (answers: UserAnswer[]) => {
     } catch (error: any) {
         console.error(`${provider} Study Plan Error:`, error);
         return {
-            overallAssessment: "Could not generate AI analysis due to an error.",
+            isError: true,
+            overallAssessment: `Error generating study plan: ${error.message || "Unknown error"}`,
             topWeaknesses: [],
-            studyStrategy: ["Please try again in a few moments."],
-            encouragement: "Keep pushing forward!"
+            studyStrategy: ["Verify your API key and quota in Menu → AI Settings, then retry."],
+            encouragement: "Request Failed"
         };
     }
 };
@@ -497,21 +567,29 @@ export const getAIContextualAnalysis = async (answers: UserAnswer[]) => {
     const provider = getActiveProvider();
 
     if (!provider) {
-        return "Contextual Analysis is disabled. No valid API Key found. Please provide an API Key below to activate AI features.";
+        return "Contextual Analysis is disabled. No valid API Key found. Please configure an API Key in Menu → AI Settings.";
     }
 
     try {
-        const frictionPoints = answers.filter(a => !a.isCorrect || a.confidence !== 'high').map(a => ({
-            text: a.question.question_text,
-            explanation: a.question.explanation,
+        // Prioritize high-confidence mistakes ("Danger Zone"), then Known Gaps, capped to keep requests fast & within rate limits
+        const rawFriction = answers.filter(a => !a.isCorrect || (a.confidence !== null && a.confidence !== 'high'));
+        if (rawFriction.length === 0) return "No friction points detected. You need to answer some questions incorrectly or with low confidence to generate an analysis.";
+
+        const prioritized = [
+            ...rawFriction.filter(a => !a.isCorrect && a.confidence === 'high'),
+            ...rawFriction.filter(a => !a.isCorrect && a.confidence !== 'high'),
+            ...rawFriction.filter(a => a.isCorrect),
+        ].slice(0, 50);
+
+        const frictionPoints = prioritized.map(a => ({
+            text: a.question.question_text.slice(0, 300),
+            explanation: (a.question.explanation || "").slice(0, 300),
             domain: a.question.domain,
             subDomain: a.question.subDomain,
             topic: a.question.topic,
             isCorrect: a.isCorrect,
             confidence: a.confidence
         }));
-
-        if (frictionPoints.length === 0) return "No friction points detected. You need to answer some questions incorrectly or with low confidence to generate an analysis.";
 
         if (provider === 'GEMINI') {
             return await geminiDriver.getContextAnalysis(frictionPoints);
