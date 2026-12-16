@@ -4,11 +4,12 @@ import {
     ArrowRight, ChevronRight, ChevronLeft, ChevronDown, Search, Sparkles, Timer, Flag, X, 
     CheckCircle2, XCircle, AlertTriangle, Shield, ShieldAlert, ShieldCheck, 
     Target, HelpCircle, Maximize2, Minimize2, Image as ImageIcon, ZoomIn,
-    RotateCcw, Book, Library, Hash
+    RotateCcw, Book, Library, Hash, Globe, ExternalLink, Loader2, Copy, Check
 } from 'lucide-react';
 import { Question, UserAnswer, QuizMode, ConfidenceLevel } from '../types';
 import { isMatch, isMultiSelect, checkAnswerCorrectness, parseMatchConfiguration, cleanMatchText } from '../utils/questionParser';
 import { persistenceService } from '../services/persistenceService';
+import { getAIExplanation } from '../services/aiService';
 import { JourneyMetrics } from './JourneyMetrics';
 
 interface QuizInterfaceProps {
@@ -58,6 +59,9 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
     const [eliminatedOptions, setEliminatedOptions] = useState<string[]>([]);
     const [flagReason, setFlagReason] = useState("");
     const [showFlagModal, setShowFlagModal] = useState(false);
+    const [useWebSearch, setUseWebSearch] = useState(false);
+    const [aiLoadingId, setAiLoadingId] = useState<string | number | null>(null);
+    const [copiedAi, setCopiedAi] = useState(false);
 
     // Jump Dropdown State
     const [isJumpDropdownOpen, setIsJumpDropdownOpen] = useState(false);
@@ -66,6 +70,35 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
 
     const timerRef = useRef<number | null>(null);
     const currentQuestion = questions[currentIndex];
+    const currentAnswer = useMemo(
+        () => userAnswers.find(a => a.questionId === currentQuestion.id),
+        [userAnswers, currentQuestion.id]
+    );
+
+    const handleAskAiTutor = async () => {
+        const q = currentQuestion;
+        const sel = currentAnswer?.selectedOption ?? selectedOption;
+        setAiLoadingId(q.id);
+        try {
+            const result = await getAIExplanation(q, sel, useWebSearch);
+            setUserAnswers(prev =>
+                prev.map(a =>
+                    a.questionId === q.id
+                        ? { ...a, aiExplanation: result.text, aiGroundingLinks: result.links }
+                        : a
+                )
+            );
+        } finally {
+            setAiLoadingId(prev => (prev === q.id ? null : prev));
+        }
+    };
+
+    const handleCopyAiTutor = () => {
+        if (!currentAnswer?.aiExplanation) return;
+        navigator.clipboard.writeText(currentAnswer.aiExplanation);
+        setCopiedAi(true);
+        setTimeout(() => setCopiedAi(false), 2000);
+    };
 
     // Strictly Parse Reference based on ID (Same logic as sqliteService)
     const bookReference = useMemo(() => {
@@ -695,13 +728,94 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
 
                         {/* Explanation Area */}
                         {isSubmitted && mode === 'FULL_VIEW' && (
-                            <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 animate-in fade-in slide-in-from-bottom-2">
-                                <h4 className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-400 mb-3">
-                                    <Sparkles size={14} className="text-brand-500" /> Explanation
-                                </h4>
-                                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                                    {currentQuestion.explanation || "No explanation provided for this question."}
-                                </p>
+                            <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 space-y-5 animate-in fade-in slide-in-from-bottom-2">
+                                <div>
+                                    <h4 className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-400 mb-3">
+                                        <Sparkles size={14} className="text-brand-500" /> Explanation
+                                    </h4>
+                                    <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                                        {currentQuestion.explanation || "No explanation provided for this question."}
+                                    </p>
+                                </div>
+
+                                {/* In-Quiz AI Tutor */}
+                                <div className="bg-brand-50/70 dark:bg-brand-900/10 p-4 rounded-2xl border border-brand-100 dark:border-brand-900/30">
+                                    <div className="flex items-center justify-between gap-2 mb-3">
+                                        <div className="flex items-center gap-1.5 font-black uppercase tracking-widest text-[10px] text-brand-700 dark:text-brand-300">
+                                            <Sparkles size={12} /> AI Tutor Deep Analysis
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <label className="flex items-center gap-1.5 cursor-pointer text-[9px] font-black uppercase text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 select-none">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={useWebSearch}
+                                                    onChange={(e) => setUseWebSearch(e.target.checked)}
+                                                    className="w-3.5 h-3.5 rounded text-brand-600 focus:ring-0 cursor-pointer"
+                                                />
+                                                <Globe size={11} /> Web Grounding
+                                            </label>
+                                            {currentAnswer?.aiExplanation && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleAskAiTutor}
+                                                        disabled={aiLoadingId === currentQuestion.id}
+                                                        className="text-[9px] font-black uppercase text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1 disabled:opacity-50"
+                                                    >
+                                                        {aiLoadingId === currentQuestion.id ? <Loader2 className="animate-spin" size={10} /> : <RotateCcw size={10} />}
+                                                        Retry
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleCopyAiTutor}
+                                                        className="text-[9px] font-black uppercase text-slate-500 hover:text-brand-600 dark:text-slate-400 flex items-center gap-1"
+                                                    >
+                                                        {copiedAi ? <Check size={10} /> : <Copy size={10} />}
+                                                        {copiedAi ? "Copied" : "Copy"}
+                                                    </button>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {!currentAnswer?.aiExplanation ? (
+                                        <button
+                                            type="button"
+                                            onClick={handleAskAiTutor}
+                                            disabled={aiLoadingId === currentQuestion.id}
+                                            className="w-full py-3 border-2 border-dashed border-brand-300 dark:border-brand-700/80 rounded-xl text-brand-600 dark:text-brand-400 font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-brand-100/60 dark:hover:bg-brand-900/20 transition-colors disabled:opacity-60"
+                                        >
+                                            {aiLoadingId === currentQuestion.id ? <Loader2 className="animate-spin" size={13} /> : <Sparkles size={13} />}
+                                            {aiLoadingId === currentQuestion.id ? "Generating Explanation..." : "Ask AI Tutor"}
+                                        </button>
+                                    ) : (
+                                        <div className="space-y-3">
+                                            <p className={`text-xs md:text-sm leading-relaxed whitespace-pre-wrap ${currentAnswer.aiExplanation.startsWith('Error') || currentAnswer.aiExplanation.includes('No valid API Key') ? 'text-red-600 dark:text-red-400 font-medium' : 'text-slate-700 dark:text-slate-200'}`}>
+                                                {currentAnswer.aiExplanation}
+                                            </p>
+                                            {currentAnswer.aiGroundingLinks && currentAnswer.aiGroundingLinks.length > 0 && (
+                                                <div className="pt-3 border-t border-brand-100 dark:border-brand-900/30">
+                                                    <h5 className="text-[9px] font-black text-brand-600 dark:text-brand-400 uppercase tracking-widest mb-2 flex items-center gap-1">
+                                                        <Globe size={10} /> Verified Sources
+                                                    </h5>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {currentAnswer.aiGroundingLinks.map((link, lidx) => (
+                                                            <a
+                                                                key={lidx}
+                                                                href={link.uri}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="text-[10px] px-2 py-1 rounded-lg bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 flex items-center gap-1 hover:bg-brand-50 dark:hover:bg-brand-900/30 transition-colors"
+                                                            >
+                                                                {link.title || "Source"} <ExternalLink size={9} />
+                                                            </a>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         )}
                     </div>
