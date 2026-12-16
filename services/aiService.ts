@@ -17,13 +17,59 @@ export interface ApiKeyStatus {
   openaiSource: 'local' | 'env' | null;
   geminiMasked: string;
   openaiMasked: string;
+  geminiModel: string;
+  openaiModel: string;
 }
+
+export interface ModelOption {
+  id: string;
+  label: string;
+}
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_OPENAI_MODEL = 'gpt-4o';
+
+export const RECOMMENDED_MODELS: Record<AIProvider, ModelOption[]> = {
+  GEMINI: [
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Default — Fast & Balanced)' },
+    { id: 'gemini-4-argon', label: 'Gemini 4 Argon (Efficient Frontier Reasoning)' },
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon (Frontier — Paid Tier)' },
+    { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon (Deepest Reasoning)' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fastest / Low Cost)' },
+  ],
+  OPENAI: [
+    { id: 'gpt-4o', label: 'GPT-4o (Default)' },
+    { id: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast / Low Cost)' },
+  ],
+};
 
 // --- Configuration & Helpers ---
 
 const LS_GOOGLE_KEY = 'qm_google_key';
 const LS_OPENAI_KEY = 'qm_openai_key';
 const LS_PREFERRED_PROVIDER = 'qm_preferred_provider';
+const LS_GEMINI_MODEL = 'qm_gemini_model';
+const LS_OPENAI_MODEL = 'qm_openai_model';
+
+export const getSelectedModel = (provider: AIProvider): string => {
+    if (typeof window !== 'undefined') {
+        const stored = localStorage.getItem(provider === 'GEMINI' ? LS_GEMINI_MODEL : LS_OPENAI_MODEL);
+        if (stored && stored.trim()) return stored.trim();
+    }
+    return provider === 'GEMINI' ? DEFAULT_GEMINI_MODEL : DEFAULT_OPENAI_MODEL;
+};
+
+export const saveSelectedModel = (provider: AIProvider, model: string) => {
+    if (typeof window === 'undefined') return;
+    const cleaned = model.trim().replace(/^models\//, '');
+    const key = provider === 'GEMINI' ? LS_GEMINI_MODEL : LS_OPENAI_MODEL;
+    if (!cleaned) {
+        localStorage.removeItem(key);
+    } else {
+        localStorage.setItem(key, cleaned);
+    }
+    window.dispatchEvent(new CustomEvent('qm_key_updated', { detail: { provider, model: cleaned } }));
+};
 
 const maskKey = (key: string): string => {
     if (!key) return "";
@@ -171,8 +217,55 @@ export const getApiKeyStatus = (): ApiKeyStatus => {
         geminiSource: geminiConfigured ? (isValidKey(localG) ? 'local' : 'env') : null,
         openaiSource: openaiConfigured ? (isValidKey(localO) ? 'local' : 'env') : null,
         geminiMasked: geminiConfigured ? maskKey(gKey) : "",
-        openaiMasked: openaiConfigured ? maskKey(oKey) : ""
+        openaiMasked: openaiConfigured ? maskKey(oKey) : "",
+        geminiModel: getSelectedModel('GEMINI'),
+        openaiModel: getSelectedModel('OPENAI')
     };
+};
+
+export const fetchAvailableModels = async (provider: AIProvider): Promise<ModelOption[]> => {
+    if (provider === 'GEMINI') {
+        const ai = await geminiDriver.getClient();
+        if (!ai) throw new Error("Save a Gemini API key first to load available models.");
+        const pager = await ai.models.list({ config: { pageSize: 100 } });
+        const excluded = /(embedding|imagen|veo|lyria|tts|image|live|omni|transcribe|robotics|decision|aqa|bison|gecko|learnlm|vision)/i;
+        const found: ModelOption[] = [];
+        const seen = new Set<string>();
+        for await (const m of pager) {
+            const rawName = (m.name || '').replace(/^models\//, '');
+            if (!rawName || !rawName.startsWith('gemini-') || excluded.test(rawName)) continue;
+            if (seen.has(rawName)) continue;
+            seen.add(rawName);
+            found.push({
+                id: rawName,
+                label: m.displayName && m.displayName !== rawName ? `${m.displayName} (${rawName})` : rawName,
+            });
+        }
+        return found.sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+    } else {
+        const client = await openAIDriver.getClient();
+        if (!client) throw new Error("Save an OpenAI API key first to load available models.");
+        const list = await client.models.list();
+        const excluded = /(audio|realtime|transcribe|tts|image|dall-e|whisper|embedding|moderation|babbage|davinci|instruct)/i;
+        const found: ModelOption[] = [];
+        const seen = new Set<string>();
+        for (const m of list.data || []) {
+            const id = m.id || '';
+            if (!id || !/^(gpt-|o\d)/i.test(id) || excluded.test(id)) continue;
+            if (seen.has(id)) continue;
+            seen.add(id);
+            found.push({ id, label: id });
+        }
+        return found.sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+    }
+};
+
+const formatAIError = (error: any): string => {
+    const raw = error?.message || "Unknown error";
+    if (/404|NOT_FOUND|no longer available|model_not_found|does not exist/i.test(raw)) {
+        return `${raw}\n\nTip: This model may be unavailable or retired for your account. Open Menu → AI Settings to switch or fetch available models.`;
+    }
+    return raw;
 };
 
 // Utility to clean markdown fences from JSON responses
@@ -186,9 +279,7 @@ const cleanJsonOutput = (text: string): string => {
   return clean;
 };
 
-// --- GEMINI DRIVER (Interactions API + Gemini 4 Hydrogen) ---
-
-const GEMINI_MODEL = 'gemini-4-hydrogen';
+// --- GEMINI DRIVER (Interactions API) ---
 
 const extractInteractionGroundingLinks = (interaction: any): GroundingLink[] => {
     const seen = new Set<string>();
@@ -264,7 +355,7 @@ const geminiDriver = {
         `;
 
         const interaction = await ai.interactions.create({
-          model: GEMINI_MODEL,
+          model: getSelectedModel('GEMINI'),
           input: prompt,
           store: false,
           generation_config: {
@@ -296,7 +387,7 @@ const geminiDriver = {
         `;
 
         const interaction = await ai.interactions.create({
-          model: GEMINI_MODEL,
+          model: getSelectedModel('GEMINI'),
           input: prompt,
           store: false,
           generation_config: {
@@ -354,7 +445,7 @@ const geminiDriver = {
         `;
 
         const interaction = await ai.interactions.create({
-          model: GEMINI_MODEL,
+          model: getSelectedModel('GEMINI'),
           input: prompt,
           store: false,
           generation_config: {
@@ -407,7 +498,7 @@ const openAIDriver = {
         `;
 
         const response = await client.chat.completions.create({
-            model: "gpt-4o",
+            model: getSelectedModel('OPENAI'),
             messages: [
                 { role: "system", content: systemPrompt },
                 { role: "user", content: userPrompt }
@@ -438,7 +529,7 @@ const openAIDriver = {
         `;
 
         const response = await client.chat.completions.create({
-            model: "gpt-4o",
+            model: getSelectedModel('OPENAI'),
             response_format: { type: "json_object" },
             messages: [
                 { role: "system", content: "You are a helpful study coach who outputs strict JSON." },
@@ -469,7 +560,7 @@ const openAIDriver = {
         `;
 
         const response = await client.chat.completions.create({
-            model: "gpt-4o",
+            model: getSelectedModel('OPENAI'),
             messages: [
                 { role: "system", content: "You are a precise technical analyst." },
                 { role: "user", content: prompt }
@@ -497,7 +588,7 @@ export const getAIExplanation = async (question: Question, userAnswer?: string |
         }
     } catch (error: any) {
         console.error(`${provider} AI Error:`, error);
-        return { text: `Error generating explanation: ${error.message || "Unknown error"}` };
+        return { text: `Error generating explanation: ${formatAIError(error)}` };
     }
 };
 
@@ -555,9 +646,9 @@ export const getAIStudyPlan = async (answers: UserAnswer[]) => {
         console.error(`${provider} Study Plan Error:`, error);
         return {
             isError: true,
-            overallAssessment: `Error generating study plan: ${error.message || "Unknown error"}`,
+            overallAssessment: `Error generating study plan: ${formatAIError(error)}`,
             topWeaknesses: [],
-            studyStrategy: ["Verify your API key and quota in Menu → AI Settings, then retry."],
+            studyStrategy: ["Verify your API key, model selection, and quota in Menu → AI Settings, then retry."],
             encouragement: "Request Failed"
         };
     }
@@ -598,6 +689,6 @@ export const getAIContextualAnalysis = async (answers: UserAnswer[]) => {
         }
     } catch (error: any) {
         console.error(`${provider} Contextual Analysis Error:`, error);
-        return `Error: ${error.message || "Analysis failed"}`;
+        return `Error: ${formatAIError(error)}`;
     }
 };
