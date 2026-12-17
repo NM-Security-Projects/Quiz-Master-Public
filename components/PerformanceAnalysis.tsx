@@ -3,6 +3,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { UserAnswer } from '../types';
 import { ChevronRight, ChevronDown, ChevronUp, PieChart, Maximize2, Minimize2, Filter, Activity } from 'lucide-react';
 import { BarTooltip } from './ui/BarTooltip';
+import { InlineAnswerList } from './InlineAnswerList';
 
 interface PerformanceAnalysisProps {
   answers: UserAnswer[];
@@ -57,6 +58,12 @@ export const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ answer
     return () => { window.removeEventListener('resize', checkScrollable); clearTimeout(timeout); };
   }, [expandedNodes, isCompact, isOpen]);
 
+  const answerById = useMemo(() => {
+    const map = new Map<string | number, UserAnswer>();
+    answers.forEach(a => map.set(a.questionId, a));
+    return map;
+  }, [answers]);
+
   const treeData = useMemo(() => {
     if (answers.length === 0) return [];
     const split = (s: string | undefined) => s ? s.split('|').map(x => x.trim()).filter(Boolean) : [];
@@ -97,7 +104,7 @@ export const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ answer
     });
     const finalizeAndSort = (node: MetricNode) => {
         node.questionIds.forEach(qId => {
-            const ans = answers.find(a => a.questionId === qId); if (!ans) return;
+            const ans = answerById.get(qId); if (!ans) return;
             node.total += 1; const isConf = ans.confidence === 'high';
             if (ans.isCorrect) { node.correct += 1; if (isConf) node.mastery += 1; else node.luckyGuess += 1; }
             else { node.incorrect += 1; if (isConf) node.dangerZone += 1; else node.knownGap += 1; }
@@ -109,17 +116,26 @@ export const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ answer
     rootNodes.forEach(finalizeAndSort);
     rootNodes.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     return rootNodes;
-  }, [answers]);
+  }, [answers, answerById]);
 
   const allNodeIds = useMemo(() => {
     const ids: string[] = [];
-    const walk = (nodes: MetricNode[]) => { nodes.forEach(n => { ids.push(n.id); if (n.children.length > 0) walk(n.children); }); };
-    walk(treeData); return ids;
+    const walk = (nodes: MetricNode[]) => {
+      nodes.forEach(n => {
+        if (n.children.length > 0) {
+          ids.push(n.id);
+          walk(n.children);
+        }
+      });
+    };
+    walk(treeData);
+    return ids;
   }, [treeData]);
 
   const renderRow = (node: MetricNode) => {
     const isExpanded = expandedNodes.has(node.id);
     const hasChildren = node.children.length > 0;
+    const canExpand = hasChildren || node.questionIds.size > 0;
     let paddingLeft = "pl-4"; let borderClass = "border-l-4 border-transparent";
     let verticalPadding = isCompact ? "py-1" : "py-4";
     if (node.type === 'domain') { paddingLeft = "pl-4"; borderClass = "border-l-4 border-brand-500"; }
@@ -134,13 +150,28 @@ export const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ answer
     const correctPct = node.total > 0 ? (node.correct / node.total) * 100 : 0;
     const incorrectPct = node.total > 0 ? (node.incorrect / node.total) * 100 : 0;
 
+    const leafAnswers = !hasChildren && isExpanded
+        ? Array.from(node.questionIds).map(id => answerById.get(id)).filter((a): a is UserAnswer => Boolean(a))
+        : [];
+    const directUnchildedAnswers = hasChildren && isExpanded && node.type === 'subDomain'
+        ? (() => {
+            const childIds = new Set<string | number>();
+            node.children.forEach(c => c.questionIds.forEach(id => childIds.add(id)));
+            return Array.from(node.questionIds)
+                .filter(id => !childIds.has(id))
+                .map(id => answerById.get(id))
+                .filter((a): a is UserAnswer => Boolean(a));
+        })()
+        : [];
+    const inlineIndent = node.type === 'topic' ? 'pl-24 pr-4' : 'pl-16 pr-4';
+
     return (
       <React.Fragment key={node.id}>
-        <tr onClick={() => hasChildren && setExpandedNodes(prev => { const n = new Set(prev); if (n.has(node.id)) n.delete(node.id); else n.add(node.id); return n; })} className={`group border-b dark:border-slate-800 transition-colors cursor-pointer ${node.type === 'domain' ? 'bg-slate-50 dark:bg-slate-800/40' : 'bg-white dark:bg-slate-900'} hover:bg-slate-100 dark:hover:bg-slate-800`}>
+        <tr onClick={() => canExpand && setExpandedNodes(prev => { const n = new Set(prev); if (n.has(node.id)) n.delete(node.id); else n.add(node.id); return n; })} className={`group border-b dark:border-slate-800 transition-colors cursor-pointer ${node.type === 'domain' ? 'bg-slate-50 dark:bg-slate-800/40' : 'bg-white dark:bg-slate-900'} hover:bg-slate-100 dark:hover:bg-slate-800`}>
           <td className={`${verticalPadding} pr-4 ${paddingLeft} ${borderClass}`}>
             <div className="flex items-center gap-2">
               <div className="w-6 shrink-0 flex items-center justify-center">
-                {hasChildren ? <div className="p-1 rounded text-slate-400">{isExpanded ? <ChevronDown size={isCompact ? 12 : 14} /> : <ChevronRight size={isCompact ? 12 : 14} />}</div> : null}
+                {canExpand ? <div className="p-1 rounded text-slate-400">{isExpanded ? <ChevronDown size={isCompact ? 12 : 14} /> : <ChevronRight size={isCompact ? 12 : 14} />}</div> : null}
               </div>
               <span className={`${isCompact ? 'text-[11px]' : 'text-sm'} leading-tight ${node.type === 'domain' ? 'font-black uppercase tracking-tight text-slate-800 dark:text-slate-100' : 'font-semibold text-slate-700 dark:text-slate-200'}`}>{node.name}</span>
             </div>
@@ -174,6 +205,12 @@ export const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ answer
           </td>
         </tr>
         {isExpanded && node.children.map(child => renderRow(child))}
+        {isExpanded && directUnchildedAnswers.length > 0 && (
+            <InlineAnswerList answers={directUnchildedAnswers} indentClass={inlineIndent} />
+        )}
+        {isExpanded && !hasChildren && leafAnswers.length > 0 && (
+            <InlineAnswerList answers={leafAnswers} indentClass={inlineIndent} />
+        )}
       </React.Fragment>
     );
   };

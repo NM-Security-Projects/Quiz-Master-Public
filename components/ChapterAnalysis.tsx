@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { UserAnswer } from '../types';
 import { ChevronRight, ChevronDown, ChevronUp, BookOpen, Bookmark, Maximize2, Minimize2, Filter, Activity, Folder, FolderOpen, FileText } from 'lucide-react';
 import { BarTooltip } from './ui/BarTooltip';
+import { InlineAnswerList } from './InlineAnswerList';
 
 interface ChapterAnalysisProps {
   answers: UserAnswer[];
@@ -47,6 +48,12 @@ export const ChapterAnalysis: React.FC<ChapterAnalysisProps> = ({ answers, activ
     else newSet.add(id);
     setExpandedNodes(newSet);
   };
+
+  const answerById = useMemo(() => {
+    const map = new Map<string | number, UserAnswer>();
+    answers.forEach(a => map.set(a.questionId, a));
+    return map;
+  }, [answers]);
 
   const treeData = useMemo(() => {
     const split = (s: string | undefined) => s ? s.split('|').map(x => x.trim()).filter(Boolean) : [];
@@ -168,7 +175,7 @@ export const ChapterAnalysis: React.FC<ChapterAnalysisProps> = ({ answers, activ
     const calculateStats = (node: MetricNode) => {
         node.total = 0; node.correct = 0; node.incorrect = 0; node.mastery = 0; node.luckyGuess = 0; node.dangerZone = 0; node.knownGap = 0;
         node.questionIds.forEach(qid => {
-            const a = answers.find(ans => ans.questionId === qid); if (!a) return;
+            const a = answerById.get(qid); if (!a) return;
             node.total++; const isConf = a.confidence === 'high';
             if (a.isCorrect) { node.correct++; if (isConf) node.mastery++; else node.luckyGuess++; }
             else { node.incorrect++; if (isConf) node.dangerZone++; else node.knownGap++; }
@@ -196,17 +203,26 @@ export const ChapterAnalysis: React.FC<ChapterAnalysisProps> = ({ answers, activ
     });
 
     return rootNodes;
-  }, [answers]);
+  }, [answers, answerById]);
 
   const allNodeIds = useMemo(() => {
     const ids: string[] = [];
-    const walk = (nodes: MetricNode[]) => { nodes.forEach(n => { ids.push(n.id); if (n.children.length > 0) walk(n.children); }); };
-    walk(treeData); return ids;
+    const walk = (nodes: MetricNode[]) => {
+      nodes.forEach(n => {
+        if (n.children.length > 0) {
+          ids.push(n.id);
+          walk(n.children);
+        }
+      });
+    };
+    walk(treeData);
+    return ids;
   }, [treeData]);
 
   const renderRow = (node: MetricNode) => {
       const isExpanded = expandedNodes.has(node.id);
       const hasChildren = node.children.length > 0;
+      const canExpand = hasChildren || node.questionIds.size > 0;
       const masteryPct = node.total > 0 ? (node.mastery / node.total) * 100 : 0;
       const luckyPct = node.total > 0 ? (node.luckyGuess / node.total) * 100 : 0;
       const dangerPct = node.total > 0 ? (node.dangerZone / node.total) * 100 : 0;
@@ -259,14 +275,29 @@ export const ChapterAnalysis: React.FC<ChapterAnalysisProps> = ({ answers, activ
       }
 
       const verticalPadding = isCompact ? 'py-1' : 'py-4';
+      const leafAnswers = !hasChildren && isExpanded
+          ? Array.from(node.questionIds).map(id => answerById.get(id)).filter((a): a is UserAnswer => Boolean(a))
+          : [];
+      const directUnchildedAnswers = hasChildren && isExpanded && node.type === 'subdomain'
+          ? (() => {
+              const childIds = new Set<string | number>();
+              node.children.forEach(c => c.questionIds.forEach(id => childIds.add(id)));
+              return Array.from(node.questionIds)
+                  .filter(id => !childIds.has(id))
+                  .map(id => answerById.get(id))
+                  .filter((a): a is UserAnswer => Boolean(a));
+          })()
+          : [];
+
+      const inlineIndent = node.type === 'heading' ? 'pl-16 pr-4' : node.type === 'topic' ? 'pl-28 pr-4' : 'pl-20 pr-4';
 
       return (
           <React.Fragment key={node.id}>
-              <tr onClick={() => hasChildren && toggleNode(node.id)} className={`group border-b dark:border-slate-800 transition-colors cursor-pointer ${node.type === 'chapter' ? 'bg-slate-50 dark:bg-slate-800/40' : 'bg-white dark:bg-slate-900'} hover:bg-slate-100 dark:hover:bg-slate-800`}>
+              <tr onClick={() => canExpand && toggleNode(node.id)} className={`group border-b dark:border-slate-800 transition-colors cursor-pointer ${node.type === 'chapter' ? 'bg-slate-50 dark:bg-slate-800/40' : 'bg-white dark:bg-slate-900'} hover:bg-slate-100 dark:hover:bg-slate-800`}>
                   <td className={`${verticalPadding} pr-4 ${paddingLeft} ${borderClass}`}>
                     <div className="flex items-center gap-2">
                       <div className="w-6 shrink-0 flex items-center justify-center">
-                        {hasChildren && <div className="p-1 rounded text-slate-400">{isExpanded ? <ChevronDown size={isCompact ? 12 : 14} /> : <ChevronRight size={isCompact ? 12 : 14} />}</div>}
+                        {canExpand && <div className="p-1 rounded text-slate-400">{isExpanded ? <ChevronDown size={isCompact ? 12 : 14} /> : <ChevronRight size={isCompact ? 12 : 14} />}</div>}
                       </div>
                       <div className="flex items-center gap-2">
                           <Icon size={isCompact ? 12 : 14} className={iconColor} />
@@ -303,6 +334,12 @@ export const ChapterAnalysis: React.FC<ChapterAnalysisProps> = ({ answers, activ
                   </td>
               </tr>
               {isExpanded && node.children.map(child => renderRow(child))}
+              {isExpanded && directUnchildedAnswers.length > 0 && (
+                  <InlineAnswerList answers={directUnchildedAnswers} indentClass={inlineIndent} />
+              )}
+              {isExpanded && !hasChildren && leafAnswers.length > 0 && (
+                  <InlineAnswerList answers={leafAnswers} indentClass={inlineIndent} />
+              )}
           </React.Fragment>
       );
   };
