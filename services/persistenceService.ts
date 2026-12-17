@@ -1,14 +1,15 @@
 
-import { AppState, QuizConfig, UserAnswer, Question, SessionType, SaveSlot, LibraryItem } from '../types';
+import { AppState, QuizConfig, UserAnswer, Question, SessionType, SaveSlot, LibraryItem, CompletedSessionRecord } from '../types';
 
 const DB_NAME = 'QuizMasterPersistence';
-const DB_VERSION = 3; // Incremented for Cleanup
+const DB_VERSION = 4; // Added history_store for cross-session analytics
 const STORES = {
   LIBRARY: 'library_store', // Unified store
   SESSION: 'session_store',
   SETTINGS: 'settings_store',
   FLAGS: 'global_flags',
-  SLOTS: 'save_slots'
+  SLOTS: 'save_slots',
+  HISTORY: 'history_store'
 };
 
 export interface PersistedSession {
@@ -54,6 +55,7 @@ const openDB = (): Promise<IDBDatabase> => {
       if (!db.objectStoreNames.contains(STORES.FLAGS)) db.createObjectStore(STORES.FLAGS);
       if (!db.objectStoreNames.contains(STORES.SLOTS)) db.createObjectStore(STORES.SLOTS);
       if (!db.objectStoreNames.contains(STORES.LIBRARY)) db.createObjectStore(STORES.LIBRARY, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(STORES.HISTORY)) db.createObjectStore(STORES.HISTORY, { keyPath: 'id' });
     };
     
     request.onsuccess = () => resolve(request.result);
@@ -306,6 +308,51 @@ export const persistenceService = {
         resolve(flags);
       };
       request.onerror = () => reject(request.error);
+    });
+  },
+
+  // --- CROSS-SESSION HISTORY ---
+
+  async saveCompletedSession(record: CompletedSessionRecord): Promise<void> {
+    const db = await openDB();
+    const tx = db.transaction(STORES.HISTORY, 'readwrite');
+    tx.objectStore(STORES.HISTORY).put(record);
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async getHistory(): Promise<CompletedSessionRecord[]> {
+    const db = await openDB();
+    const tx = db.transaction(STORES.HISTORY, 'readonly');
+    const request = tx.objectStore(STORES.HISTORY).getAll();
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => {
+        const list = (request.result || []) as CompletedSessionRecord[];
+        resolve(list.sort((a, b) => b.timestamp - a.timestamp));
+      };
+      request.onerror = () => reject(request.error);
+    });
+  },
+
+  async deleteHistorySession(id: string): Promise<void> {
+    const db = await openDB();
+    const tx = db.transaction(STORES.HISTORY, 'readwrite');
+    tx.objectStore(STORES.HISTORY).delete(id);
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async clearHistory(): Promise<void> {
+    const db = await openDB();
+    const tx = db.transaction(STORES.HISTORY, 'readwrite');
+    tx.objectStore(STORES.HISTORY).clear();
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
     });
   },
 

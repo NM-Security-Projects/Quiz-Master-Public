@@ -70,6 +70,7 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
     const jumpInputRef = useRef<HTMLInputElement>(null);
 
     const timerRef = useRef<number | null>(null);
+    const questionStartRef = useRef<number>(Date.now());
     const currentQuestion = questions[currentIndex];
     const currentAnswer = useMemo(
         () => userAnswers.find(a => a.questionId === currentQuestion.id),
@@ -136,6 +137,11 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
         if (!bookReference) return "";
         return `${bookReference.book} • ${bookReference.chapter} • Q ${bookReference.question}`;
     }, [bookReference]);
+
+    // Reset per-question timer whenever question index changes
+    useEffect(() => {
+        questionStartRef.current = Date.now();
+    }, [currentIndex]);
 
     // Restore state if revisiting a question
     useEffect(() => {
@@ -244,6 +250,7 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
         if (!selectedOption) return;
         
         const isCorrect = checkAnswerCorrectness(currentQuestion, selectedOption);
+        const timeSpentSeconds = Math.max(1, Math.round((Date.now() - questionStartRef.current) / 1000));
         const answer: UserAnswer = {
             questionId: currentQuestion.id,
             question: currentQuestion,
@@ -251,7 +258,8 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
             isCorrect,
             confidence: enableConfidence ? (confidence || 'low') : null, 
             eliminatedOptions,
-            isErrorFlagged: false
+            isErrorFlagged: false,
+            timeSpentSeconds
         };
 
         const isLastQuestion = currentIndex >= questions.length - 1;
@@ -289,13 +297,15 @@ export const QuizInterface: React.FC<QuizInterfaceProps> = ({
     };
 
     const handleSkip = () => {
+        const timeSpentSeconds = Math.max(1, Math.round((Date.now() - questionStartRef.current) / 1000));
         const answer: UserAnswer = {
             questionId: currentQuestion.id,
             question: currentQuestion,
             selectedOption: null,
             isCorrect: false,
             confidence: null,
-            isSkipped: true
+            isSkipped: true,
+            timeSpentSeconds
         };
         const updatedAnswers = [...userAnswers.filter(a => a.questionId !== currentQuestion.id), answer];
         setUserAnswers(updatedAnswers);

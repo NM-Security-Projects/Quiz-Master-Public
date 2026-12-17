@@ -5,6 +5,7 @@ import { CheckCircle2, XCircle, RotateCcw, AlertCircle, ChevronDown, ChevronUp, 
 import { PerformanceAnalysis } from './PerformanceAnalysis';
 import { ChapterAnalysis } from './ChapterAnalysis';
 import { StudyContextCard } from './StudyContextCard';
+import { SessionInsightsCards } from './SessionInsightsCards';
 import { getAIStudyPlan, getAIContextualAnalysis, getAIExplanation, saveApiKey } from '../services/aiService';
 import { isMatch, parseMatchConfiguration, cleanMatchText } from '../utils/questionParser';
 import { generateStudyChecklistMarkdown, generateStudyChecklistCsv, isReviewWorthyAnswer } from '../utils/studyLocator';
@@ -495,6 +496,9 @@ export const SummaryView: React.FC<SummaryViewProps> = ({ answers, onRestart, is
                 )}
             </div>
         </div>
+
+        {/* --- NEW DIAGNOSTIC INSIGHTS (Readiness, Calibration, Pacing) --- */}
+        <SessionInsightsCards answers={filteredAnswersList} confidenceEnabled={confidenceEnabled} />
 
         {/* --- API KEY FALLBACK ENTRY --- */}
         {showKeyInput && (

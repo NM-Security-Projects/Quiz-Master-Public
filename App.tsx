@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Moon, Sun, Menu, X, Wrench, LogOut, RotateCcw, Database, Play, Info, ChevronRight, Loader2, Target, Brain, AlertTriangle, Dice5, UserCheck, HelpCircle, AlertCircle, CheckCircle2, PieChart, FileText, Save, Clock, Trash2, Beaker, Key } from 'lucide-react';
+import { Moon, Sun, Menu, X, Wrench, LogOut, RotateCcw, Database, Play, Info, ChevronRight, Loader2, Target, Brain, AlertTriangle, Dice5, UserCheck, HelpCircle, AlertCircle, CheckCircle2, PieChart, FileText, Save, Clock, Trash2, Beaker, Key, TrendingUp } from 'lucide-react';
 import { FileUpload } from './components/FileUpload';
 import { ConfigForm } from './components/ConfigForm';
 import { QuizInterface } from './components/QuizInterface';
@@ -8,11 +8,13 @@ import { SummaryView } from './components/SummaryView';
 import { HelpMenu } from './components/HelpMenu';
 import { ReadmeModal } from './components/ReadmeModal';
 import { AISettingsModal } from './components/AISettingsModal';
+import { ProgressHistoryModal, TargetedDrillMode } from './components/ProgressHistoryModal';
 import { getApiKeyStatus } from './services/aiService';
-import { AppState, Question, QuizConfig, UserAnswer, DomainStat, ConfidenceLevel, SimMode, IntegrityReport, SessionType, SaveSlot } from './types';
+import { AppState, Question, QuizConfig, UserAnswer, DomainStat, ConfidenceLevel, SimMode, IntegrityReport, SessionType, SaveSlot, CompletedSessionRecord } from './types';
 import { getQuestions, getDomainStats, initDatabase, getAbsoluteTotalCount, processAndMergeDatabases } from './services/sqliteService';
 import { persistenceService, PersistedSession } from './services/persistenceService';
 import { isMultiSelect } from './utils/questionParser';
+import { buildCompletedSessionRecord, getCanonicalQuestionKey } from './utils/analyticsMetrics';
 
 const PERSONA_INFO: Record<SimMode, { label: string, icon: any, desc: string, tech: string }> = {
   RANDOM: {
@@ -70,6 +72,8 @@ const App: React.FC = () => {
   const [showHelp, setShowHelp] = useState(false);
   const [showReadme, setShowReadme] = useState(false);
   const [showAISettings, setShowAISettings] = useState(false);
+  const [showProgressModal, setShowProgressModal] = useState(false);
+  const [sessionHistory, setSessionHistory] = useState<CompletedSessionRecord[]>([]);
   const [hasAIKey, setHasAIKey] = useState<boolean>(() => Boolean(getApiKeyStatus().activeProvider));
   const [showIntegrityModal, setShowIntegrityModal] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
@@ -98,6 +102,11 @@ const App: React.FC = () => {
       setSaveSlots(slots);
   };
 
+  const refreshHistory = async () => {
+      const hist = await persistenceService.getHistory();
+      setSessionHistory(hist);
+  };
+
   useEffect(() => {
     const hydrate = async () => {
       try {
@@ -106,6 +115,7 @@ const App: React.FC = () => {
         setIsDevToolsEnabled(devToolsStatus);
         
         await refreshSlots();
+        await refreshHistory();
 
         let totalRows = 0;
         if (bytes) {
@@ -437,13 +447,13 @@ const App: React.FC = () => {
               const answers = generateSimulatedAnswers(questionsToUse, pendingSimData.mode, targetDomain);
               
               if (pendingSimData.config) {
-                 handleFinishQuiz(answers);
+                 handleFinishQuiz(answers, true);
               } else {
                  const merged = answers.map(ans => {
                     const existing = userAnswers.find(ea => ea.questionId === ans.questionId);
                     return existing || ans;
                  });
-                 handleFinishQuiz(merged);
+                 handleFinishQuiz(merged, true);
               }
           } catch (e) {
               alert("Error in simulation: " + (e as Error).message);
@@ -481,7 +491,7 @@ const App: React.FC = () => {
                 );
                 setQuizQuestions(questions);
                 const answers = generateSimulatedAnswers(questions, mode);
-                handleFinishQuiz(answers);
+                handleFinishQuiz(answers, true);
              } catch(e) {
                  alert("Error: " + (e as Error).message);
                  setIsSimulating(false);
@@ -509,16 +519,107 @@ const App: React.FC = () => {
           const existing = userAnswers.find(ea => ea.questionId === ans.questionId);
           return existing || ans;
       });
-      handleFinishQuiz(merged);
+      handleFinishQuiz(merged, true);
     }, 800);
   };
 
-  const handleFinishQuiz = (answers: UserAnswer[]) => {
+  const deriveSessionLabel = (cfg: QuizConfig | null, sType: SessionType): string => {
+    if (sType === 'MARATHON') return cfg?.marathonBookMode ? 'Book Companion Journey' : 'Practice Journey';
+    if (cfg?.books && cfg.books.length > 0) {
+      const chDesc = cfg.chapters && cfg.chapters.length > 0
+        ? (cfg.chapters.includes('All') ? 'All Sections' : `${cfg.chapters.length} Section(s)`)
+        : '';
+      return `Book Companion: ${cfg.books.join(', ')}${chDesc ? ` (${chDesc})` : ''}`;
+    }
+    if (cfg?.searchText && cfg.searchText.startsWith('__DRILL__:')) {
+      return cfg.searchText.replace('__DRILL__:', '');
+    }
+    if (cfg?.selectedDomains && cfg.selectedDomains.length > 0 && cfg.selectedDomains.length <= 2) {
+      return `Practice: ${cfg.selectedDomains.join(', ')}`;
+    }
+    return 'Practice Session';
+  };
+
+  const persistSessionToHistory = async (answersToSave: UserAnswer[]) => {
+    if (answersToSave.length === 0) return;
+    try {
+      const label = deriveSessionLabel(quizConfig, sessionType);
+      const record = buildCompletedSessionRecord(answersToSave, label, sessionType);
+      await persistenceService.saveCompletedSession(record);
+      await refreshHistory();
+    } catch (e) {
+      console.error('Failed to save session history', e);
+    }
+  };
+
+  const handleFinishQuiz = (answers: UserAnswer[], skipHistorySave = false) => {
     setUserAnswers([...answers]);
     setAppState(AppState.SUMMARY);
     setShowMenu(false);
     setShowDevToolsMenu(false);
     setIsSimulating(false);
+    if (!skipHistorySave) {
+      void persistSessionToHistory(answers);
+    }
+  };
+
+  const handleStartTargetedDrill = (mode: TargetedDrillMode, keys: string[] = [], label = 'Targeted Drill') => {
+    try {
+      const allDbQuestions = getQuestions(99999, undefined, undefined, undefined, 'all');
+      if (allDbQuestions.length === 0) {
+        alert('Load or select a repository first to start a targeted drill.');
+        return;
+      }
+
+      const keySet = new Set(keys);
+      let selected: Question[] = [];
+
+      if (mode === 'unseen') {
+        const unseen = allDbQuestions.filter(q => !keySet.has(getCanonicalQuestionKey(q)));
+        // Shuffle and take up to 50 unseen questions for a focused session
+        selected = unseen.sort(() => 0.5 - Math.random()).slice(0, 50);
+      } else {
+        // Order matches priority in keys array (e.g., Danger Zone first)
+        const byKey = new Map<string, Question>();
+        allDbQuestions.forEach(q => byKey.set(getCanonicalQuestionKey(q), q));
+        selected = keys.map(k => byKey.get(k)).filter((q): q is Question => Boolean(q));
+      }
+
+      if (selected.length === 0) {
+        alert('No matching questions for this drill were found in the currently loaded database.');
+        return;
+      }
+
+      const drillConfig: QuizConfig = {
+        questionCount: selected.length,
+        mode: 'FULL_VIEW',
+        allowBackNavigation: true,
+        showTimer: true,
+        questionType: 'all',
+        enableConfidence: true,
+        searchText: `__DRILL__:${label}`,
+      };
+
+      setQuizQuestions(selected);
+      setQuizConfig(drillConfig);
+      setUserAnswers([]);
+      setCurrentQuestionIndex(0);
+      setSessionType('STANDARD');
+      setShowProgressModal(false);
+      setAppState(AppState.QUIZ);
+    } catch (e) {
+      alert('Could not launch drill: ' + (e as Error).message);
+    }
+  };
+
+  const handleDeleteHistorySession = async (id: string) => {
+    await persistenceService.deleteHistorySession(id);
+    await refreshHistory();
+  };
+
+  const handleClearHistory = async () => {
+    await persistenceService.clearHistory();
+    await refreshHistory();
   };
 
   const handleRestart = async () => {
@@ -641,6 +742,9 @@ const App: React.FC = () => {
   const confirmQuit = () => {
     setAppState(AppState.SUMMARY);
     setShowQuitConfirm(false);
+    if (userAnswers.length > 0) {
+      void persistSessionToHistory(userAnswers);
+    }
   };
 
   if (isHydrating) {
@@ -678,6 +782,24 @@ const App: React.FC = () => {
                   >
                       <AlertCircle size={12} /> {integrityReport.missingTextCount} Data Integrity Alerts
                   </button>
+              )}
+
+              {appState !== AppState.UPLOAD && (
+                <button
+                  type="button"
+                  onClick={() => { setShowProgressModal(true); setShowMenu(false); }}
+                  aria-label="Open Progress & Insights"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-[10px] font-black uppercase tracking-wider transition-colors"
+                  title="Cross-Session Progress & Insights"
+                >
+                  <TrendingUp size={13} className="text-brand-500" />
+                  <span className="hidden sm:inline">Progress</span>
+                  {sessionHistory.length > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 text-[9px] font-black">
+                      {sessionHistory.length}
+                    </span>
+                  )}
+                </button>
               )}
 
               {appState !== AppState.UPLOAD && (
@@ -955,6 +1077,17 @@ const App: React.FC = () => {
       {showReadme && <ReadmeModal onClose={() => setShowReadme(false)} />}
 
       {showAISettings && <AISettingsModal onClose={() => setShowAISettings(false)} />}
+
+      {showProgressModal && (
+        <ProgressHistoryModal
+          history={sessionHistory}
+          totalBankQuestions={totalQuestionsInDb}
+          onClose={() => setShowProgressModal(false)}
+          onStartDrill={handleStartTargetedDrill}
+          onDeleteSession={handleDeleteHistorySession}
+          onClearHistory={handleClearHistory}
+        />
+      )}
     </div>
   );
 };

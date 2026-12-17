@@ -82,6 +82,35 @@ export interface UserAnswer {
     aiGroundingLinks?: GroundingLink[];
     isErrorFlagged?: boolean;
     flagReason?: string;
+    timeSpentSeconds?: number;
+}
+
+export interface SessionAttemptSummary {
+    questionId: string;
+    refId?: string;
+    domain: string;
+    subDomain: string;
+    chapter: string;
+    heading: string;
+    isCorrect: boolean;
+    confidence: ConfidenceLevel | null;
+    isSkipped?: boolean;
+    timeSpentSeconds?: number;
+}
+
+export interface CompletedSessionRecord {
+    id: string;
+    timestamp: number;
+    label: string;
+    sessionType: SessionType;
+    totalQuestions: number;
+    correctCount: number;
+    accuracyPct: number;
+    masteryPct: number;
+    weightedReadinessPct: number | null;
+    avgTimeSeconds: number | null;
+    confidenceEnabled: boolean;
+    attempts: SessionAttemptSummary[];
 }
 
 export enum AppState {
