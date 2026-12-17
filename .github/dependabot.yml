@@ -16,6 +16,7 @@ updates:
           - "vite"
           - "@vitejs/*"
           - "tailwindcss"
+          - "@tailwindcss/*"
           - "lucide-react"
 
   - package-ecosystem: "github-actions"
