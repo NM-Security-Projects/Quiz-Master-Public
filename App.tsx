@@ -354,17 +354,17 @@ const App: React.FC = () => {
 
         switch (mode) {
           case 'PERFECT':
-            selected = isMultiSelect ? correctKeys : correctKeys[0];
+            selected = isMulti ? correctKeys : correctKeys[0];
             confidence = 'high';
             break;
           case 'OVERCONFIDENT':
             const isRightOver = Math.random() < 0.25;
-            selected = isRightOver ? (isMultiSelect ? correctKeys : correctKeys[0]) : pickWrong();
+            selected = isRightOver ? (isMulti ? correctKeys : correctKeys[0]) : pickWrong();
             confidence = 'high';
             break;
           case 'IMPOSTER':
             const isRightImposter = Math.random() < 0.92;
-            selected = isRightImposter ? (isMultiSelect ? correctKeys : correctKeys[0]) : pickWrong();
+            selected = isRightImposter ? (isMulti ? correctKeys : correctKeys[0]) : pickWrong();
             confidence = 'low';
             break;
           case 'SPECIALIST':
@@ -373,7 +373,7 @@ const App: React.FC = () => {
             
             const accuracy = isInSpecialty ? 0.95 : 0.25;
             const isRightSpec = Math.random() < accuracy;
-            selected = isRightSpec ? (isMultiSelect ? correctKeys : correctKeys[0]) : pickWrong();
+            selected = isRightSpec ? (isMulti ? correctKeys : correctKeys[0]) : pickWrong();
             confidence = isInSpecialty ? 'high' : (Math.random() < 0.5 ? 'low' : 'medium');
             break;
           case 'SEVEN_EIGHTHS':
@@ -382,14 +382,14 @@ const App: React.FC = () => {
             
             const accuracy78 = isInSpecialty78 ? 0.25 : 0.95;
             const isRight78 = Math.random() < accuracy78;
-            selected = isRight78 ? (isMultiSelect ? correctKeys : correctKeys[0]) : pickWrong();
+            selected = isRight78 ? (isMulti ? correctKeys : correctKeys[0]) : pickWrong();
             confidence = !isInSpecialty78 ? 'high' : (Math.random() < 0.5 ? 'low' : 'medium');
             break;
           case 'RANDOM':
           default:
-            const randomCount = isMultiSelect ? Math.max(1, Math.floor(Math.random() * choiceKeys.length)) : 1;
+            const randomCount = isMulti ? Math.max(1, Math.floor(Math.random() * choiceKeys.length)) : 1;
             const shuffled = [...choiceKeys].sort(() => 0.5 - Math.random());
-            selected = isMultiSelect ? shuffled.slice(0, randomCount) : shuffled[0];
+            selected = isMulti ? shuffled.slice(0, randomCount) : shuffled[0];
             
             const levels: ConfidenceLevel[] = ['low', 'medium', 'high'];
             confidence = levels[Math.floor(Math.random() * 3)];
@@ -397,7 +397,7 @@ const App: React.FC = () => {
         }
 
         let isCorrect = false;
-        if (isMultiSelect) {
+        if (isMulti) {
           const userSet = new Set(Array.isArray(selected) ? selected : []);
           const correctSet = new Set(correctKeys);
           isCorrect = userSet.size === correctSet.size && [...userSet].every(v => correctSet.has(v));
